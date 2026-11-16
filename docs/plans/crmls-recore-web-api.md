@@ -376,6 +376,7 @@ design is `docs/architecture/crmls-recore.md`; where the two disagree, that docu
 | Expectation: 646 of 655 listings found | Wrong. 646 was the count of rows holding a payload. Against a fresh RETS extract, RETS finds 72 of 655 and REcore 73; 583 already read 'No record found' under RETS | Verification |
 | Expectation: 0 listings go from found to not found | 1: `260025584SD`, Active in RETS and absent from REcore. Unexplained | Verification |
 | Float formatting named as a risk | `lot_size` and "Parking Garage Spaces" lose trailing zeros (`"6391.00"` to `"6391"`). Accepted | Dan |
-| Not anticipated | REcore's `DaysOnMarket` is the count on the day of the listing's last edit. For Active and Active Under Contract it is computed as today minus `OnMarketDate` | Dan |
+| Not anticipated | REcore's `DaysOnMarket` is the count as of the record's last refresh. For Active and Active Under Contract the import adds the days since `APIModificationTimestamp`. First decided as today minus `OnMarketDate`; the review measured that rule 22 to 42 days over on 3 of 51 listings | Dan, twice |
+| `$top` = batch size; a record needs a `ListingId` | `$top` is 200; a record needs a string `ListingId` that was asked for and a `StandardStatus`; `@odata.nextLink` is a failed request; one 25 s deadline bounds the request | Review |
 | Not anticipated | REcore returns listings that closed years ago and that RETS had dropped. A listing that comes back after 'No record found' does not fire a status event | Dan |
 | Shift memo against a fresh RETS baseline | Done once the RETS credentials were in dev `.env`: `docs/architecture/crmls-recore-shift-memo-2026-11-16.md` | — |
