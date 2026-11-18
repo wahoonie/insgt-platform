@@ -132,9 +132,12 @@ and the engineer replaced on 2026-11-18. Rejected: a cents column, deferred by t
 **4.10 The listing class comes from the payload, and a lease is For Rent or Rented.** (Slice 2.)
 `Crmls.find_map` matches the payload's `PropertyType` against `CrmlsFeed::MAPPINGS`, defaulting to
 Residential; `mls_listings.rets_class` has not been written since 2021 and is not read. A payload
-whose `PropertyType` is `'Residential Lease'` maps `Active` to For Rent (6) and `Closed` to Rented
-(8); its other statuses map as for a sale, so a lease going Pending still fires `listing_pending`.
-For Rent stays in the hourly selection and Rented leaves it.
+whose `PropertyType` ends in "Lease" (`'Residential Lease'`, `'Commercial Lease'`) maps `Active` to
+For Rent (6) and `Closed` to Rented (8); its other statuses map as for a sale, so a lease going
+Pending still fires `listing_pending`. Only `'Residential Lease'` has been seen; the engineer widened
+the rule on 2026-11-18 so a closed commercial lease cannot announce a sale either. A commercial
+lease is mapped with the residential mapping, which is the same mapping. For Rent stays in the
+hourly selection and Rented leaves it.
 
 ## 5. Status events
 
@@ -189,11 +192,6 @@ Added by the slice 2 probe (2026-11-18):
   reloaded on every run. The load takes about 20 s in dev.
 - **Most fees the import writes come from stale payloads.** On 2026-11-18, 360 of the 409
   listings that gain a fee were reading a payload REcore no longer finds (slice 2 shift memo).
-- **Only `'Residential Lease'` is read as a lease.** A `'Commercial Lease'` that closes would load
-  as Sold and fire `listing_sold`. None was seen; slice 2 open question.
-- **An edited form fee that is cleared and retyped starts again as Monthly** in both edit forms,
-  because a cleared fee clears its period and a new fee starts as Monthly. The select shows it.
-  Raised by the slice 2 review, round 2; slice 2 open question.
 - **`mls_listings.rets_class` stays**, unread. Dropping it belongs with the Sandicor removal.
 - **Two records under one `ListingId` would both be written, the last one winning.** None exists
   today (73 records for 73 IDs). The review raised it; see the review record, round 2 finding 1.
@@ -233,12 +231,19 @@ Rules the API holds for writes:
   forms refuse it before saving.
 - A fee cleared to nothing clears the period (`Listing#clear_hoa_frequency_without_price`).
 
-Both forms start a new fee (none before) as Monthly, keep the period when an existing fee is
-edited ("No period" included), and clear it when the fee is cleared.
+Both forms keep the period with the fee it belongs to:
+
+- A fee that never existed in the form starts as Monthly.
+- An edited fee keeps its period, "No period" included.
+- A fee cleared to nothing empties the select, but the form remembers the period it had; typing a
+  fee again restores it, so deleting "3900" to type "4000" keeps an annual fee annual. A period
+  picked while the field is empty wins. Saved empty, both are cleared.
+
+In both forms the HOA fee and its frequency sit side by side on one row.
 
 ## Change log
 
 | Version | Date | Change |
 | :-- | :-- | :-- |
 | 1 | 2026-11-16 | Written at the write-back of slice 1, from the approved plan, the probe, the verification and the review. Rules 4.6, 4.7 and §5 were decided after the plan was approved, and the review tightened 4.1 and replaced the first form of 4.7; the plan's closing table lists each departure. |
-| 2 | 2026-11-18 | Slice 2. Added rules 4.9 (HOA fee and `hoa_frequency`) and 4.10 (listing class from `PropertyType`, lease statuses), the lease note in §5, the slice 2 probe in §6 and §9 (HOA readers and write rules). §7 loses "HOA fee always maps to nil" and gains four items. The review added the padded-frequency strip and the 422 for an oversize fee to 4.9 and §9, and the edit-keeps-period rule to §9; the plan's closing table lists each departure. |
+| 2 | 2026-11-18 | Slice 2. Added rules 4.9 (HOA fee and `hoa_frequency`) and 4.10 (listing class from `PropertyType`, lease statuses), the lease note in §5, the slice 2 probe in §6 and §9 (HOA readers and write rules). §7 loses "HOA fee always maps to nil" and gains two items. The review added the padded-frequency strip and the 422 for an oversize fee to 4.9 and §9, and the edit-keeps-period rule to §9. The engineer then widened 4.10 to any `PropertyType` ending in "Lease" and had the forms remember the period across an empty fee field; the plan's closing table lists each departure. |

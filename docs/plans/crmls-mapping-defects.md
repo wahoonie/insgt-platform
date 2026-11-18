@@ -573,15 +573,21 @@ The plan above is as approved. Where the work departed from it, the finished des
 | Cypress | insgt-ops 8 cases, all stubbed; insgt-app 9 cases, real sign-in with the order rewritten in flight and saves stubbed. Real-API writes were not added: the dev database is a production restore | Review |
 | Shift memo against production before 2b merges | The dev database was synced from production on 2026-11-18 and the engineer confirmed its counts are production's; the memo is that run | Engineer |
 | Verification: fees found / stale 47 / 359, 406 total | 49 / 360, 409 total, after the sync. All 157 fees that reach a property website are on stale payloads | Verification |
-| Spec counts | insgt-api 2,296 examples (slice 1 ended at 2,231); insgt-virtual-tour 32 runs; insgt-ops 623 Vitest; insgt-app 14 Vitest in the new spec | Implementation |
+| Spec counts | insgt-api 2,299 examples (slice 1 ended at 2,231); insgt-virtual-tour 32 runs; insgt-ops 625 Vitest and 11 Cypress; insgt-app 17 Vitest in the new spec and 12 Cypress | Implementation |
 
-### Open questions left by the review
+### Decisions from the engineer after the review (2026-11-18)
 
-1. **Commercial leases.** Only `'Residential Lease'` is read as a lease, so a `'Commercial Lease'`
-   that closes would become Sold and fire `listing_sold`. None was seen. Widening the rule to any
-   `PropertyType` ending in "Lease" is a one-line change in `CrmlsTransform`.
-2. **Clearing and retyping a fee.** In both forms, backspacing a fee to empty and typing a new one
-   comes back Monthly, because a cleared fee clears its period and a new fee starts Monthly. The
-   select shows it before saving. Remembering the period across an empty field is a change in both
-   forms.
+15. Any `PropertyType` ending in "Lease" is a lease, not only `'Residential Lease'`. Its own commit
+    on 2b, `f8689a0e`, because it is a new decision rather than a review fix.
+16. The forms remember the period across an empty fee field: clearing the fee empties the select,
+    and typing a fee again restores the period it had ("No period" included). Only a fee that
+    never existed in the form starts as Monthly.
+17. insgt-ops: Price per sqft moves up to the row of prices, so the HOA fee and its frequency share
+    the second row (with Sale status and Property type).
+18. insgt-app: the three prices on one row, the HOA fee and frequency together on a row of their own,
+    beds and baths on a third. Dan set the final columns himself in `mls-edit.dialog.html`; they
+    were committed as he left them.
+
+These came after both review rounds and were not reviewed by Codex. Each was built red-green with
+a deliberate break.
 

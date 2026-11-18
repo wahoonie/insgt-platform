@@ -76,9 +76,9 @@ update this file, not to distrust it.
 
 ## Slice 2 — HOA frequency and the mapping defects (2026-11-18)
 
-Line numbers are at insgt-api `2436e690` (`fix/crmls-mapping-defects`, 10 commits on top of slice 1's
+Line numbers are at insgt-api `f8689a0e` (`fix/crmls-mapping-defects`, 11 commits on top of slice 1's
 `c7675958`; the first four are `feat/hoa-frequency`, tip `7888d69d`), insgt-virtual-tour `8cfbe75`,
-insgt-ops `52310978` and insgt-app `9de1504`, all on `feat/hoa-frequency` off `main`.
+insgt-ops `f175a20a` and insgt-app `78fda41`, all on `feat/hoa-frequency` off `main`.
 
 ### insgt-api
 
@@ -97,12 +97,12 @@ insgt-ops `52310978` and insgt-app `9de1504`, all on `feat/hoa-frequency` off `m
 | `app/controllers/listings_controller.rb` | 246 | `#assign_hoa_frequency` — a fee without the key stores monthly; in 2a it ignored the key entirely | 2a, 2b |
 | `app/models/listing_pdf.rb` | 580 | price line suffix by frequency | 2a |
 | `app/services/listing_description_service.rb` | 278, 331–333 | `HOA_PERIODS`, `#build_hoa_line` | 2a |
-| `app/models/crmls_transform.rb` | 8–9, 98 | `LEASE_PROPERTY_TYPE`, `LEASE_STATUSES`, applied in `transform_listing_status_type` | 2b |
-| `app/models/crmls_transform.rb` | 14, 19 | `HOA_FREQUENCIES`, `HOA_PRICE_MAXIMUM` | 2b |
-| `app/models/crmls_transform.rb` | 58, 63, 71 | `transform_hoa`, `transform_hoa_frequency`, both from `hoa_fee` | 2b |
+| `app/models/crmls_transform.rb` | 10–11, 100, 125 | `LEASE_PROPERTY_TYPE_SUFFIX`, `LEASE_STATUSES`, applied in `transform_listing_status_type` through `lease?` (any `PropertyType` ending in "Lease") | 2b |
+| `app/models/crmls_transform.rb` | 16, 21 | `HOA_FREQUENCIES`, `HOA_PRICE_MAXIMUM` | 2b |
+| `app/models/crmls_transform.rb` | 60, 65, 73 | `transform_hoa`, `transform_hoa_frequency`, both from `hoa_fee` | 2b |
 | `app/models/crmls_feed.rb` | 76, 81 | `hoa_price` and `hoa_frequency` mappings; `organizations:` and `bedrooms:` removed | 2b |
 | `lib/crmls.rb` | 46–58 | ARCHITECTURE NOTES: HOA, lease, what the feed does not have | 2b |
-| `lib/crmls.rb` | 215–216 | `find_map` reads `raw_listing['PropertyType']` | 2b |
+| `lib/crmls.rb` | 216–217 | `find_map` reads `raw_listing['PropertyType']` | 2b |
 | `lib/crmls.rb` | — | removed: `update_listing_organizations`, `update_listing_rooms`, `update_listing_bedroom`, `find_room_type` | 2b |
 
 | Spec | What it pins |
@@ -121,15 +121,18 @@ insgt-ops `52310978` and insgt-app `9de1504`, all on `feat/hoa-frequency` off `m
 | insgt-virtual-tour | `app/helpers/application_helper.rb` | 7, 13 | `HOA_PERIOD_LABELS`, `#hoa_period_label` |
 | insgt-virtual-tour | `app/views/components/_pricing.html.erb`, `_property_table.html.erb` | 19, 38 | the label beside the fee |
 | insgt-virtual-tour | `test/helpers/application_helper_test.rb` | — | helper and both partials rendered |
-| insgt-ops | `src/app/shared/models/listing.model.ts` | 30, 138, 148, 162 | `hoaFrequency`, `hoaFrequencies`, `HOA_PRICE_MAXIMUM`, `hoaFrequencyForFee(previousFee, fee, frequency)` |
-| insgt-ops | `src/app/listings/mls-form/listing-mls-form.component.ts` | 91, 93 | max validator, frequency control; the fee subscription follows `toggleReadOnly` |
-| insgt-ops | `src/app/listings/mls-form/listing-mls-form.component.html` | 108, 116 | max error, frequency select with "No period" |
-| insgt-ops | `cypress/e2e/listings/listing-hoa-frequency.cy.ts` | — | 8 cases, all stubbed |
-| insgt-app | `src/app/listings/store/hoa-frequency.model.ts` | 24, 34, 45, 53, 68 | `HoaFrequencies`, `HOA_PRICE_MAXIMUM`, `hoaFeeLabel`, `hoaFrequencyForFee`, `hoaFrequencyForPayload` |
+| insgt-ops | `src/app/shared/models/listing.model.ts` | 30, 138, 148 | `hoaFrequency`, `hoaFrequencies`, `HOA_PRICE_MAXIMUM` |
+| insgt-ops | `src/app/shared/models/listing.model.ts` | 166, 187 | `hoaFrequencyForFee(previousFee, fee, frequency, periodBeforeClearing)`, `hoaPeriodBeforeClearing` |
+| insgt-ops | `src/app/listings/mls-form/listing-mls-form.component.ts` | 91, 93, 118 | max validator, frequency control, the remembered period for the life of the form |
+| insgt-ops | `src/app/listings/mls-form/listing-mls-form.component.html` | 107, 116, 123 | Price per sqft on the price row; HOA fee and frequency on the second row |
+| insgt-ops | `cypress/e2e/listings/listing-hoa-frequency.cy.ts` | — | 11 cases, all stubbed, including the row layout |
+| insgt-app | `src/app/listings/store/hoa-frequency.model.ts` | 26, 36 | `HoaFrequencies`, `HOA_PRICE_MAXIMUM` |
+| insgt-app | `src/app/listings/store/hoa-frequency.model.ts` | 50, 55, 65, 86, 101 | `asHoaFrequency`, `hoaFeeLabel`, `hoaFrequencyForFee`, `hoaPeriodBeforeClearing`, `hoaFrequencyForPayload` |
 | insgt-app | `src/app/listings/store/listing.model.ts` | 28, 49, 139 | Rented (8), `hoaFrequency`, the select field definition; the fee's max validator just above |
-| insgt-app | `src/app/orders/mls/edit/mls-edit.dialog.ts` | 86, 190, 327 | held subscription, payload normalization, `observeHoaFee` |
+| insgt-app | `src/app/orders/mls/edit/mls-edit.dialog.ts` | 87, 191, 329, 335 | held subscription, payload normalization, `observeHoaFee`, the remembered period for the life of one form |
+| insgt-app | `src/app/orders/mls/edit/mls-edit.dialog.html` | 177, 183, 191 | HOA fee and frequency on their own row; beds start a new grid below (Dan's layout) |
 | insgt-app | `src/app/listings/basic-info/basic-info.component.ts` | 32 | `hoaLabel` |
-| insgt-app | `cypress/e2e/listing-hoa-frequency.cy.ts` | — | 9 cases; real sign-in, order rewritten in flight, saves stubbed |
+| insgt-app | `cypress/e2e/listing-hoa-frequency.cy.ts` | — | 12 cases; real sign-in, order rewritten in flight, saves stubbed, including the row layout |
 
 ### Traps added by slice 2
 
@@ -145,6 +148,9 @@ insgt-ops `52310978` and insgt-app `9de1504`, all on `feat/hoa-frequency` off `m
 - **`mls_listings.data` is a JSON string, not a JSON object.** `json_typeof(data)` is `string`, so
   SQL `data->>'Key'` is NULL on every row and a count built on it reads 0. Parse in Ruby until the
   string is gone (`data = JSON.parse(data) while data.is_a?(String)`).
+- **A Cypress run hits whatever the dev server serves now.** A layout assertion failed once because
+  the template was being edited mid-run; a failing run is worth a look at the file's mtime before
+  the code.
 - **A cherry-pick sequence in insgt-api can stop on "local changes would be overwritten" with a
   clean tree.** VirtioFS reports changed attributes just after a pick. Run `git update-index -q
   --refresh` and pick one commit at a time.

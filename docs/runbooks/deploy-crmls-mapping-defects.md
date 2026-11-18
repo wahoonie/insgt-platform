@@ -27,10 +27,10 @@ non-monthly fee until every reader is live**:
 | Branch | Base | Tip | Commits |
 | :-- | :-- | :-- | --: |
 | insgt-api `feat/hoa-frequency` | slice 1 `feat/crmls-recore-web-api` `c7675958` | `7888d69d` | 4 |
-| insgt-api `fix/crmls-mapping-defects` | `feat/hoa-frequency` | `2436e690` | 6 more |
+| insgt-api `fix/crmls-mapping-defects` | `feat/hoa-frequency` | `f8689a0e` | 7 more |
 | insgt-virtual-tour `feat/hoa-frequency` | `main` | `8cfbe75` | 1 |
-| insgt-ops `feat/hoa-frequency` | `main` | `52310978` | 1 |
-| insgt-app `feat/hoa-frequency` | `main` | `9de1504` | 3 |
+| insgt-ops `feat/hoa-frequency` | `main` | `f175a20a` | 1 |
+| insgt-app `feat/hoa-frequency` | `main` | `78fda41` | 3 |
 
 **Two migrations (2a). No config var. No Sidekiq change.**
 
@@ -75,9 +75,11 @@ property website with an HOA fee: still `+$N HOA/mo.`
 - **insgt-virtual-tour:** merge to `main`; Render deploys it. Spot-check: the same listing still
   reads `HOA/mo.`; one listing with `hoa_frequency` NULL (none exist until step 3) would read `HOA`.
 - **insgt-ops:** merge to `main`, then `DEPLOY.md` (`npm run deploy:prod`, which invalidates
-  CloudFront). Spot-check: the listing edit page shows "HOA fee" and an "HOA frequency" select.
+  CloudFront). Spot-check: the listing edit page has Price per sqft on the price row and "HOA fee"
+  beside an "HOA frequency" select on the next.
 - **insgt-app:** merge to `main`, then the README's manual procedure, including the CloudFront
-  invalidation. Spot-check: the MLS dialog shows the select; a listing's summary reads "HOA monthly".
+  invalidation. Spot-check: the MLS dialog has the HOA fee and frequency on a row of their own; a
+  listing's summary reads "HOA monthly".
 
 Until step 3, choosing Quarterly or Annually in either form saves as Monthly. That is intended;
 do step 3 straight after the last client.
@@ -88,11 +90,12 @@ do step 3 straight after the last client.
 selection and 2b does not reach them:
 
 ```bash
-heroku run rails runner 'ids = []; MlsListing.where(organization_id: 70).where.not(data: nil).find_each { |row| data = row.data; data = JSON.parse(data) while data.is_a?(String); ids << row.listing_id if data["PropertyType"] == "Residential Lease" }; puts Listing.where(id: ids, listing_status_type: 3).pluck(:id).inspect' -a insgtapi
+heroku run rails runner 'ids = []; MlsListing.where(organization_id: 70).where.not(data: nil).find_each { |row| data = row.data; data = JSON.parse(data) while data.is_a?(String); ids << row.listing_id if data["PropertyType"].to_s.strip.end_with?("Lease") }; puts Listing.where(id: ids, listing_status_type: 3).pluck(:id).inspect' -a insgtapi
 ```
 
 The payload is parsed in Ruby on purpose: `mls_listings.data` holds a JSON string, not a JSON
-object (`json_typeof` is `string`), so `data->>'PropertyType'` is NULL on every row. Dev on
+object (`json_typeof` is `string`), so `data->>'PropertyType'` is NULL on every row. Any type ending in "Lease" counts,
+as in `CrmlsTransform#lease?`. Dev on
 2026-11-18: `[]`.
 
 If any come back, correct them to Rented with no event (decision 6), and paste the ids in the
@@ -140,8 +143,6 @@ A run's start is `created_at - duration`.
 
 ## Open items
 
-- **Commercial leases.** Only `'Residential Lease'` is read as a lease. Open question for Dan.
-- **Clearing and retyping a fee in either form starts it again as Monthly.** Open question for Dan.
 - insgt-virtual-tour was not checked against a live API in development; both partials are covered by
   rendered helper tests.
 

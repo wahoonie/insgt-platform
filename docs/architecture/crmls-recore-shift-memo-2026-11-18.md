@@ -90,7 +90,7 @@ These are the listings whose fee would have been wrong by a factor of 3 or 12 un
 
 | | Listings |
 | :-- | --: |
-| Stored payloads whose `PropertyType` is `'Residential Lease'` | 0 |
+| Stored payloads whose `PropertyType` ends in "Lease" | 0 |
 | Of those, at Sold (3) and to be corrected by hand to Rented (runbook) | 0 |
 | Selected listings whose status moves under the lease rule | 0 |
 
