@@ -555,3 +555,33 @@ snapshot. No third run: the fixes below add one commit and change no migration's
 | P10 | major | fixed | The hand-corrected leases are a second memo cohort |
 
 Challenges to logged decisions: none.
+
+## After approval — what the implementation and the review changed (2026-11-18)
+
+The plan above is as approved. Where the work departed from it, the finished design is
+`docs/architecture/crmls-recore.md` v2, and where the two disagree that document is right.
+
+| Plan said | What happened | Decided by |
+|---|---|---|
+| Docs branch from `main` | Restacked onto `docs/crmls-recore`, where the design document lives. That branch already conflicts with `main` in two files (slice 1's plan was also committed to `main` separately, and `rails-upgrade-codebase-notes.md` moved on); unresolved, slice 1's to settle | Implementation |
+| Migration DEPLOY NOTE: "no ordering constraint", backfill "before the release" | Wrong. The enum makes every `Listing` load raise until the column exists, and insgt-api has no release phase: maintenance on, push, migrate, maintenance off | Review, round 2 (Claude) |
+| 2b commit order: HOA, lease, accept | Lease, accept, HOA. All six ship in one release | Implementation |
+| Rule 4.9 as written | Plus: the frequency is stripped before matching, because the loader strips mapped values in place in mapping order | Review, round 1 (Codex) |
+| A fee above 32,767 is nil (import only) | Plus: the API answers a form save above it with 422 instead of a 500, and both forms refuse it first | Review, round 1 (Claude and Codex) |
+| Forms: "a new fee defaults the select to Monthly" | Made exact: Monthly only when there was no fee before; an edited fee keeps its period, "No period" included. The first implementation set Monthly on any fee change with no period | Review, round 1 (Codex) |
+| insgt-app dialog subscription "ends with the discarded control" | It did not; the dialog now ends it before subscribing to the rebuilt form | Review, round 1 (Claude and Codex) |
+| Cypress | insgt-ops 8 cases, all stubbed; insgt-app 9 cases, real sign-in with the order rewritten in flight and saves stubbed. Real-API writes were not added: the dev database is a production restore | Review |
+| Shift memo against production before 2b merges | The dev database was synced from production on 2026-11-18 and the engineer confirmed its counts are production's; the memo is that run | Engineer |
+| Verification: fees found / stale 47 / 359, 406 total | 49 / 360, 409 total, after the sync. All 157 fees that reach a property website are on stale payloads | Verification |
+| Spec counts | insgt-api 2,296 examples (slice 1 ended at 2,231); insgt-virtual-tour 32 runs; insgt-ops 623 Vitest; insgt-app 14 Vitest in the new spec | Implementation |
+
+### Open questions left by the review
+
+1. **Commercial leases.** Only `'Residential Lease'` is read as a lease, so a `'Commercial Lease'`
+   that closes would become Sold and fire `listing_sold`. None was seen. Widening the rule to any
+   `PropertyType` ending in "Lease" is a one-line change in `CrmlsTransform`.
+2. **Clearing and retyping a fee.** In both forms, backspacing a fee to empty and typing a new one
+   comes back Monthly, because a cleared fee clears its period and a new fee starts Monthly. The
+   select shows it before saving. Remembering the period across an empty field is a change in both
+   forms.
+

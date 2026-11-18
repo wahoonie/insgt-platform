@@ -74,6 +74,81 @@ update this file, not to distrust it.
 - **`Listing.find_active_imports_for(70)` is mostly dead listings**: 581 of 655 in dev are found by
   neither transport.
 
+## Slice 2 — HOA frequency and the mapping defects (2026-11-18)
+
+Line numbers are at insgt-api `2436e690` (`fix/crmls-mapping-defects`, 10 commits on top of slice 1's
+`c7675958`; the first four are `feat/hoa-frequency`, tip `7888d69d`), insgt-virtual-tour `8cfbe75`,
+insgt-ops `52310978` and insgt-app `9de1504`, all on `feat/hoa-frequency` off `main`.
+
+### insgt-api
+
+| File | Line | What it is | Part |
+| :-- | :-- | :-- | :-- |
+| `db/migrate/20261118120000_add_hoa_frequency_to_listings.rb` | — | `listings.hoa_frequency`, smallint, nullable, no default. The release cannot run without it | 2a |
+| `db/migrate/20261118120001_backfill_listings_hoa_frequency.rb` | — | every row with an `hoa_price` set to monthly (2,250 in dev); raises if any is left | 2a |
+| `db/schema.rb` | 461 | `t.integer "hoa_frequency", limit: 2` | 2a |
+| `app/models/listing.rb` | 52 | `enum :hoa_frequency`, `prefix: true`, `validate: { allow_nil: true }` (unknown value → 422, not `ArgumentError`) | 2a |
+| `app/models/listing.rb` | 56, 108 | `HOA_FREQUENCY_SUFFIXES` and `.hoa_frequency_suffix` — the PDF wording | 2a |
+| `app/models/listing.rb` | 63–64, 1106 | `HOA_PRICE_RANGE` and `#hoa_price_fits_column`, on the cast value | 2b |
+| `app/models/listing.rb` | 66, 1114 | `before_save :clear_hoa_frequency_without_price` | 2a |
+| `app/models/listing.rb` | 332, 491 | `find_virtual` selects the column; `inject_mls_info` serves `hoaFrequency` by name | 2a |
+| `app/helpers/listings_helper.rb` | 5, 46 | `hoa_frequency` in `set_listing_virtual!` and `set_listing!` | 2a |
+| `app/controllers/listings_controller.rb` | 201, 223 | `:hoa_frequency` permitted on create and update | 2b |
+| `app/controllers/listings_controller.rb` | 246 | `#assign_hoa_frequency` — a fee without the key stores monthly; in 2a it ignored the key entirely | 2a, 2b |
+| `app/models/listing_pdf.rb` | 580 | price line suffix by frequency | 2a |
+| `app/services/listing_description_service.rb` | 278, 331–333 | `HOA_PERIODS`, `#build_hoa_line` | 2a |
+| `app/models/crmls_transform.rb` | 8–9, 98 | `LEASE_PROPERTY_TYPE`, `LEASE_STATUSES`, applied in `transform_listing_status_type` | 2b |
+| `app/models/crmls_transform.rb` | 14, 19 | `HOA_FREQUENCIES`, `HOA_PRICE_MAXIMUM` | 2b |
+| `app/models/crmls_transform.rb` | 58, 63, 71 | `transform_hoa`, `transform_hoa_frequency`, both from `hoa_fee` | 2b |
+| `app/models/crmls_feed.rb` | 76, 81 | `hoa_price` and `hoa_frequency` mappings; `organizations:` and `bedrooms:` removed | 2b |
+| `lib/crmls.rb` | 46–58 | ARCHITECTURE NOTES: HOA, lease, what the feed does not have | 2b |
+| `lib/crmls.rb` | 215–216 | `find_map` reads `raw_listing['PropertyType']` | 2b |
+| `lib/crmls.rb` | — | removed: `update_listing_organizations`, `update_listing_rooms`, `update_listing_bedroom`, `find_room_type` | 2b |
+
+| Spec | What it pins |
+| :-- | :-- |
+| `spec/models/listing_spec.rb` (`hoa_frequency`) | enum integers, NULL allowed, cleared with the fee, unknown value invalid |
+| `spec/requests/listings_hoa_frequency_spec.rb` (20) | all three payloads, monthly-without-key, explicit null, 422 for unknown and for 36,000, 32,767 accepted, 401 and other-account refusal |
+| `spec/models/listing_pdf_hoa_spec.rb` (5), `spec/services/listing_description_service_hoa_spec.rb` (5) | wording per frequency and with none |
+| `spec/models/crmls_transform_spec.rb` | lease statuses, `L_Class` gone, HOA pair: undivided, rounding, bounds, unknown frequencies |
+| `spec/lib/crmls_load_listing_spec.rb` | lease For Rent and Rented, lease Pending with and without suppression, `find_map`, HOA stored, padded frequency, second fee ignored, typed fee replaced, rooms untouched |
+| `spec/architecture/crmls_recore_spec.rb` 59, 103 | contract: "the HOA fee", "a lease" |
+
+### Clients
+
+| Repo | File | Line | What it is |
+| :-- | :-- | :-- | :-- |
+| insgt-virtual-tour | `app/helpers/application_helper.rb` | 7, 13 | `HOA_PERIOD_LABELS`, `#hoa_period_label` |
+| insgt-virtual-tour | `app/views/components/_pricing.html.erb`, `_property_table.html.erb` | 19, 38 | the label beside the fee |
+| insgt-virtual-tour | `test/helpers/application_helper_test.rb` | — | helper and both partials rendered |
+| insgt-ops | `src/app/shared/models/listing.model.ts` | 30, 138, 148, 162 | `hoaFrequency`, `hoaFrequencies`, `HOA_PRICE_MAXIMUM`, `hoaFrequencyForFee(previousFee, fee, frequency)` |
+| insgt-ops | `src/app/listings/mls-form/listing-mls-form.component.ts` | 91, 93 | max validator, frequency control; the fee subscription follows `toggleReadOnly` |
+| insgt-ops | `src/app/listings/mls-form/listing-mls-form.component.html` | 108, 116 | max error, frequency select with "No period" |
+| insgt-ops | `cypress/e2e/listings/listing-hoa-frequency.cy.ts` | — | 8 cases, all stubbed |
+| insgt-app | `src/app/listings/store/hoa-frequency.model.ts` | 24, 34, 45, 53, 68 | `HoaFrequencies`, `HOA_PRICE_MAXIMUM`, `hoaFeeLabel`, `hoaFrequencyForFee`, `hoaFrequencyForPayload` |
+| insgt-app | `src/app/listings/store/listing.model.ts` | 28, 49, 139 | Rented (8), `hoaFrequency`, the select field definition; the fee's max validator just above |
+| insgt-app | `src/app/orders/mls/edit/mls-edit.dialog.ts` | 86, 190, 327 | held subscription, payload normalization, `observeHoaFee` |
+| insgt-app | `src/app/listings/basic-info/basic-info.component.ts` | 32 | `hoaLabel` |
+| insgt-app | `cypress/e2e/listing-hoa-frequency.cy.ts` | — | 9 cases; real sign-in, order rewritten in flight, saves stubbed |
+
+### Traps added by slice 2
+
+- **The 2a release cannot run before its migration.** Rails raises "Undeclared attribute type for
+  enum" on every `Listing` load while `hoa_frequency` is missing. No release phase: maintenance on,
+  push, migrate, maintenance off.
+- **`update_listing_values` strips mapped values in place, in mapping order.** A transform that
+  reads another key of the payload sees it unstripped if that key is mapped later. `hoa_fee` strips
+  the frequency for that reason.
+- **insgt-app's shared `form-field` select holds its blank option as the string `"null"`.** Anything
+  bound to a nullable select must normalize it before saving (`hoaFrequencyForPayload`).
+- **`mat-select` shows an empty trigger for a null value**, not the text of a null-valued option.
+- **`mls_listings.data` is a JSON string, not a JSON object.** `json_typeof(data)` is `string`, so
+  SQL `data->>'Key'` is NULL on every row and a count built on it reads 0. Parse in Ruby until the
+  string is gone (`data = JSON.parse(data) while data.is_a?(String)`).
+- **A cherry-pick sequence in insgt-api can stop on "local changes would be overwritten" with a
+  clean tree.** VirtioFS reports changed attributes just after a pick. Run `git update-index -q
+  --refresh` and pick one commit at a time.
+
 ## Rows in other notes files this slice made stale
 
 `docs/architecture/rails-upgrade-codebase-notes.md`: the `lib/crmls.rb` rows (line count, the early

@@ -1,11 +1,17 @@
 # CRMLS listing sync over the REcore Web API
 
-**Version:** 1 (2026-11-16)
-**Repo:** insgt-api
-**Status:** Implemented on `feat/crmls-recore-web-api`; not yet deployed.
-**Plan:** `docs/plans/crmls-recore-web-api.md` · **Runbook:** `docs/runbooks/deploy-crmls-recore.md` ·
-**Shift memo:** `docs/architecture/crmls-recore-shift-memo-2026-11-16.md` ·
-**Review record:** `docs/architecture/reviews/2026-11-16-slice-1-insgt-api.md` ·
+**Version:** 2 (2026-11-18)
+**Repo:** insgt-api; slice 2 also changes insgt-virtual-tour, insgt-ops and insgt-app
+**Status:** Slice 1 implemented on `feat/crmls-recore-web-api`, slice 2 on `feat/hoa-frequency` (2a)
+and `fix/crmls-mapping-defects` (2b) stacked on it, plus one `feat/hoa-frequency` branch in each
+client. Nothing deployed.
+**Plans:** `docs/plans/crmls-recore-web-api.md` (slice 1), `docs/plans/crmls-mapping-defects.md`
+(slice 2) · **Runbooks:** `docs/runbooks/deploy-crmls-recore.md`,
+`docs/runbooks/deploy-crmls-mapping-defects.md` ·
+**Shift memos:** `docs/architecture/crmls-recore-shift-memo-2026-11-16.md`,
+`docs/architecture/crmls-recore-shift-memo-2026-11-18.md` ·
+**Review records:** `docs/architecture/reviews/2026-11-16-slice-1-insgt-api.md`,
+`docs/architecture/reviews/2026-11-18-slice-2-{insgt-api,insgt-ops,insgt-app}.md` ·
 **File map:** `docs/architecture/crmls-recore-codebase-notes.md` ·
 **Contract spec:** `apps/insgt-api/spec/architecture/crmls_recore_spec.rb`
 
@@ -110,6 +116,26 @@ a listing is off the market (exact on 35 of 51, 22 to 42 days over on three).
 
 **4.8 The signature version is 3.** Every listing REcore finds is rewritten once on the first run.
 
+**4.9 The HOA fee is stored as stated, beside its period, and never converted.** (Slice 2.)
+`listings.hoa_price` is the association fee as CRMLS states it, rounded to the dollar, and
+`listings.hoa_frequency` is its period: `monthly` 1, `quarterly` 2, `annually` 3, or NULL when no
+period is known. Every reader prints the period beside the amount (§9). The import maps
+`AssociationFeeFrequency` `Monthly`, `Quarterly` and `Annually`, the only values in 3,967 payloads.
+Both columns are nil together when the frequency is anything else or blank, when the fee rounds to
+less than 1, or when it is above 32,767, the `smallint` limit; `update_columns` would otherwise
+raise out of the hourly load. `AssociationFee2` and `CRMLS_AssociationFee3` are not read. Rounding
+happens first and the bounds apply to the rounded figure. The frequency is stripped before it is
+matched, because the loader strips mapped values in place in mapping order and the fee is mapped
+before the frequency. Rejected: converting to a monthly figure, which the first slice 2 plan did
+and the engineer replaced on 2026-11-18. Rejected: a cents column, deferred by the engineer.
+
+**4.10 The listing class comes from the payload, and a lease is For Rent or Rented.** (Slice 2.)
+`Crmls.find_map` matches the payload's `PropertyType` against `CrmlsFeed::MAPPINGS`, defaulting to
+Residential; `mls_listings.rets_class` has not been written since 2021 and is not read. A payload
+whose `PropertyType` is `'Residential Lease'` maps `Active` to For Rent (6) and `Closed` to Rented
+(8); its other statuses map as for a sale, so a lease going Pending still fires `listing_pending`.
+For Rent stays in the hourly selection and Rented leaves it.
+
 ## 5. Status events
 
 `listing_pending` and `listing_sold` announce a change that happened while we were watching. Two
@@ -121,7 +147,10 @@ arrivals are not that, and are written without an event:
    it closed and left the row saying so over its last Active payload. REcore still returns those
    listings, as Closed, years later.
 
-Both are detected during extract and carried in memory to the load. If a run dies between the two
+A lease that closes becomes Rented (§4.10), not Sold, so it fires nothing. That is a mapping, not a
+third suppression: `listing_sold` is decided on the Sold status alone.
+
+Both suppressions are detected during extract and carried in memory to the load. If a run dies between the two
 steps, or an on-demand sync of the same listing lands between them, the earlier state is no longer
 visible and the event fires. Holding the state in the row would need a column; the review raised
 this and it was left as a known limit (review record, finding 3). The cost of the second
@@ -140,6 +169,17 @@ silently.
   Nothing reads them: 33 requests an hour is under 1% of the allowance.
 - An error body looks like `{"error":{"code":404,"message":"Dataset not found"}}`.
 
+Added by the slice 2 probe (2026-11-18):
+
+- The dataset serves no rooms resource. `$metadata` lists `Lookup`, `Member`, `Office`,
+  `OpenHouse`, `Property`, `PropertyADU`, `PropertyGreenVerification`, `PropertyPowerProduction`
+  and `PropertyUnitTypes`; `Rooms` and `PropertyRooms` are 404 and refused in `$expand`. Room data
+  on `Property` is names (`RoomType`, `CRMLS_RoomType`) and a count (`RoomsTotal`).
+- Of 121 listings we hold as For Rent, REcore finds 84, every one `PropertyType`
+  `'Residential Lease'`: 81 `Closed`, 3 `Active`. A let lease is `Closed`, its rent in `ClosePrice`.
+- The `Lookup` resource returns nothing for `FeeFrequency`, so the full list of frequency values
+  CRMLS may send is not available from the API.
+
 ## 7. Known and left alone
 
 - **581 of 655 selected listings are found by neither transport.** They are listings whose sync was
@@ -147,9 +187,14 @@ silently.
   "Active" in our data. Turning sync off for them is a product decision, not part of this move.
 - **`listings.mls_signature` is assigned and never saved**, so every listing with a payload is
   reloaded on every run. The load takes about 20 s in dev.
-- **HOA fee always maps to nil.** CRMLS sends the frequency spelled out ("Monthly") and
-  `CrmlsTransform.transform_hoa` matches abbreviations. Pinned in
-  `spec/models/crmls_transform_spec.rb` so a transport change cannot alter it unnoticed.
+- **Most fees the import writes come from stale payloads.** On 2026-11-18, 360 of the 409
+  listings that gain a fee were reading a payload REcore no longer finds (slice 2 shift memo).
+- **Only `'Residential Lease'` is read as a lease.** A `'Commercial Lease'` that closes would load
+  as Sold and fire `listing_sold`. None was seen; slice 2 open question.
+- **An edited form fee that is cleared and retyped starts again as Monthly** in both edit forms,
+  because a cleared fee clears its period and a new fee starts as Monthly. The select shows it.
+  Raised by the slice 2 review, round 2; slice 2 open question.
+- **`mls_listings.rets_class` stays**, unread. Dropping it belongs with the Sandicor removal.
 - **Two records under one `ListingId` would both be written, the last one winning.** None exists
   today (73 records for 73 IDs). The review raised it; see the review record, round 2 finding 1.
 - **The `rets` gem stays in the Gemfile.** `lib/sandicor.rb` still requires it.
@@ -161,9 +206,39 @@ silently.
 - Whether the REcore application has an IP allowlist (runbook, "Before the push").
 - `260025584SD`: Active in RETS, absent from REcore by `ListingId` and `ListingKeyNumeric`.
 - What `order.trigger(:listing_sold)` sends was not traced past `order_event.rb`.
+- Slice 2: the `StandardStatus` of a lease that expired unlet; none was found.
+
+## 9. Who reads the HOA fee (slice 2)
+
+`hoa_price` changed meaning from "a monthly amount" to "the fee per `hoa_frequency`", so every
+reader prints the period. Wording on the property website and the listing PDF: `HOA/mo.`,
+`HOA/qtr.`, `HOA/yr.`, and `HOA` with no period when `hoa_frequency` is NULL, the same in both
+locales.
+
+| Reader | Where |
+| :-- | :-- |
+| Property website | insgt-virtual-tour `components/_pricing.html.erb`, `_property_table.html.erb`, via `ApplicationHelper#hoa_period_label` |
+| Listing PDF | insgt-api `ListingPdf#calculate_price_range`, via `Listing.hoa_frequency_suffix` |
+| Description facts | insgt-api `ListingDescriptionService#build_hoa_line`: `/mo`, `/quarter`, `/year`, or none |
+| Ops edit form | insgt-ops `listing-mls-form`: fee plus a frequency select with "No period" |
+| Agent dashboard | insgt-app `basic-info` ("HOA monthly", "HOA annually", or "HOA") and the MLS edit dialog |
+
+Rules the API holds for writes:
+
+- A save that sends a fee without the `hoaFrequency` key stores monthly. The only forms that omit
+  it label the field "HOA monthly": an insgt-app tab left open across the release, or any older
+  client.
+- An explicit `null` stores the fee with no period. An unknown value is a 422.
+- A fee outside the `smallint` range is a 422 (`Listing#hoa_price_fits_column`), not a 500; both
+  forms refuse it before saving.
+- A fee cleared to nothing clears the period (`Listing#clear_hoa_frequency_without_price`).
+
+Both forms start a new fee (none before) as Monthly, keep the period when an existing fee is
+edited ("No period" included), and clear it when the fee is cleared.
 
 ## Change log
 
 | Version | Date | Change |
 | :-- | :-- | :-- |
 | 1 | 2026-11-16 | Written at the write-back of slice 1, from the approved plan, the probe, the verification and the review. Rules 4.6, 4.7 and §5 were decided after the plan was approved, and the review tightened 4.1 and replaced the first form of 4.7; the plan's closing table lists each departure. |
+| 2 | 2026-11-18 | Slice 2. Added rules 4.9 (HOA fee and `hoa_frequency`) and 4.10 (listing class from `PropertyType`, lease statuses), the lease note in §5, the slice 2 probe in §6 and §9 (HOA readers and write rules). §7 loses "HOA fee always maps to nil" and gains four items. The review added the padded-frequency strip and the 422 for an oversize fee to 4.9 and §9, and the edit-keeps-period rule to §9; the plan's closing table lists each departure. |
