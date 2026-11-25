@@ -23,8 +23,22 @@ RUN apt-get update && apt-get install -y \
 # Install mise as vscode user
 USER vscode
 
+#
+# VS Code captures the user's environment once, by running an interactive bash from its own install
+# directory with VSCODE_RESOLVING_ENVIRONMENT=1, and every extension inherits the result. Extension
+# shells are non-interactive and never draw a prompt, and the prompt is the only point at which full
+# `mise activate` re-reads the current directory's pin. Full activation there froze the global Ruby
+# on PATH for Claude Code, so `bundle exec` in a repo pinned to another version failed with
+# RubyVersionMismatch (2026-11-20). Shims resolve the version from the current directory on every
+# command. Interactive terminals keep full activation.
 RUN curl https://mise.run | sh \
-    && echo 'eval "$(~/.local/bin/mise activate bash)"' >> ~/.bashrc
+    && printf '%s\n' \
+        '# Shims when VS Code resolves the environment; see .devcontainer/Dockerfile in insgt-platform.' \
+        'if [ -n "$VSCODE_RESOLVING_ENVIRONMENT" ]; then' \
+        '  eval "$(~/.local/bin/mise activate bash --shims)"' \
+        'else' \
+        '  eval "$(~/.local/bin/mise activate bash)"' \
+        'fi' >> ~/.bashrc
 
 # Install runtimes via mise
 ENV PATH="/home/vscode/.local/bin:${PATH}"
