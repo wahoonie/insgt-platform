@@ -1,6 +1,6 @@
 # Runbook: CRMLS REcore — move the listing sync from RETS to the REcore Web API
 
-**Last updated:** 2026-11-16
+**Last updated:** 2026-11-25
 **Repos:** insgt-api (one push); platform repo for the write-back
 **Estimated duration:** ~10 min for the config vars and the push; one check after the first hourly
 import that starts after the release; one check 24 h later
@@ -45,7 +45,10 @@ closed long ago finally reading Sold.
    MlsListing.where(organization_id: 70).where.not(import_error: nil).count
    MlsImport.where(organization_id: 70).last.attributes.slice('total_listings', 'total_updated', 'duration', 'created_at')
    Listing.find_active_imports_for(70).where(listing_status_type: 3).count
+   MlsListing.where(organization_id: 70).where("data::text LIKE '%APIModificationTimestamp%'").count
    ```
+
+   The last count is the stored records that came from REcore, and should be 0.
 
 ## The push
 
@@ -59,6 +62,8 @@ A run's start is `created_at - duration`.
 | Check | Expected |
 | :-- | :-- |
 | `MlsImport.where(organization_id: 70).last` | `total_listings` 654–659; `total_updated` about the number of listings REcore finds (dev: 73 of 655), because the signature version changed; `duration` under 60 s (dev: 8 s of requests, against 255 s under RETS) |
+| `MlsListing.where(organization_id: 70).where("data::text LIKE '%APIModificationTimestamp%'").count` | At least that run's `total_updated`, up from 0. This is the proof the run read REcore: only a REcore record carries `APIModificationTimestamp` and `CRMLS_` keys (dev, 2026-11-25: 3,968 of 3,969 stored records had neither; the one with both came from a REcore sync). Still 0 means the run went through RETS |
+| Papertrail, from the run's start to its end | No `Rets::Client` lines; under RETS every run writes `Rets::Client: Use cached metadata` or a cached-metadata-out-of-date or -unavailable line. REcore writes nothing on success, and Heroku's router logs only inbound requests, so there is no REcore line to look for. The scheduler dyno exits under a minute after it starts |
 | Honeybadger check-in for `import_listings` | Arrives |
 | ops@ inbox | No "Crmls Login Failure" and no "Crmls Request Failure" |
 | `MlsListing.where(organization_id: 70).where.not(import_error: nil).count` | No higher than before, give or take listings that left the market that hour |
