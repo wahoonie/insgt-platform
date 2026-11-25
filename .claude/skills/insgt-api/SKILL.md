@@ -1,11 +1,11 @@
 ---
 name: insgt-api
-description: Rails conventions for insgt-api, the Rails 7.2 API-only backend for InsightPhotos. Use this skill for any task involving models, services, jobs, controllers, or migrations in the insgt-api repo. Load this skill before writing any Ruby code.
+description: Rails conventions for insgt-api, the Rails 8.1 API-only backend for InsightPhotos. Use this skill for any task involving models, services, jobs, controllers, or migrations in the insgt-api repo. Load this skill before writing any Ruby code.
 ---
 
 # insgt-api — Rails Conventions
 
-Rails 7.2 API-only backend. Ruby 3.4. PostgreSQL/PostGIS. Sidekiq/Redis. Hosted on Heroku (a move to Render.com is planned, not done — the runbooks in `insgt-platform/docs/runbooks/` deploy via `git push heroku`). AWS S3/SSM/STS for file storage and secrets.
+Rails 8.1 API-only backend. Ruby 3.4. PostgreSQL/PostGIS. Sidekiq/Redis. Hosted on Heroku (a move to Render.com is planned, not done — the runbooks in `insgt-platform/docs/runbooks/` deploy via `git push heroku`). AWS S3/SSM/STS for file storage and secrets.
 
 ---
 
