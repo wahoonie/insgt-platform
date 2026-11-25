@@ -1,6 +1,6 @@
 ---
 name: predeploy-review-rails
-description: Pre-deploy review for insgt-api (Rails 7.2 / Ruby 3.4). Reviews the diff about to ship for correctness, migration & Sidekiq deploy-safety, API-contract breaks, and InsightPhotos compliance/conventions, then runs an independent Codex review over the same diff and triages it against Claude's findings. Read-only — surfaces findings, never edits or commits.
+description: Pre-deploy review for insgt-api (Rails 8.1 / Ruby 3.4). Reviews the diff about to ship for correctness, migration & Sidekiq deploy-safety, API-contract breaks, and InsightPhotos compliance/conventions, then runs an independent Codex review over the same diff and triages it against Claude's findings. Read-only — surfaces findings, never edits or commits.
 argument-hint: [prod-ref]
 allowed-tools: Bash(git diff:*), Bash(git log:*), Bash(git status:*), Bash(git rev-parse:*), Bash(codex exec:*), Read, Grep, Glob
 ---
@@ -93,7 +93,7 @@ Codex's findings don't anchor yours — the value is in the disagreement.
   ```bash
   codex exec -C "$REPO_DIR" -s danger-full-access \
     -o /tmp/codex-review-insgt-api.md \
-    "Pre-deploy review of \`git diff <prod-ref>...HEAD\` in this Rails 7.2 API.
+    "Pre-deploy review of \`git diff <prod-ref>...HEAD\` in this Rails 8.1 API.
      Do not modify files. Review for: N+1 queries (especially in serializers),
      after_commit callback ordering and re-entrancy, any UPDATE of an ai_*
      column (they are immutable — regeneration appends), migration safety
