@@ -28,7 +28,9 @@ RUN curl https://mise.run | sh \
 
 # Install runtimes via mise
 ENV PATH="/home/vscode/.local/bin:${PATH}"
-RUN mise use -g ruby@3.4.12 \
+# Keep Ruby on the version the Rails repos pin. setup.sh activates mise once and then runs
+# `bundle install` in each repo on this version, which fails for a repo pinned to a different one.
+RUN mise use -g ruby@3.4.13 \
     && mise use -g node@22
 
 # Install global tools
