@@ -7,7 +7,7 @@ description: Shared Angular conventions for all InsightPhotos Angular apps (insg
 
 This skill defines the **target patterns** shared across all InsightPhotos Angular apps. App-specific skills (insgt-ops, insgt-app) handle per-repo constraints and divergences — but those constraints are the exception. When in doubt, follow what's here.
 
-All apps share one backend: **insgt-api** (Rails 7.2, PostgreSQL, Sidekiq/Redis).
+All apps share one backend: **insgt-api** (Rails 8.1, PostgreSQL, Sidekiq/Redis).
 
 **Related skills:**
 - `angular-ngrx-state` — actions, reducers, selectors, effects, facades, count semantics. Load for any state-layer work.
