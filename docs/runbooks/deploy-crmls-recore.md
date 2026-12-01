@@ -1,17 +1,19 @@
 # Runbook: CRMLS REcore — move the listing sync from RETS to the REcore Web API
 
-**Last updated:** 2026-11-30
+**Last updated:** 2026-12-01
 **Repos:** insgt-api (push 1 of the CRMLS sequence, shared with slice 2a); platform repo for the
 write-back
 **Estimated duration:** ~5 min for the config vars and the before numbers; the push itself is
 `deploy-crmls-mapping-defects.md` step 1; one check after the first hourly import that starts after
 the release, one after the second, one 24 h later
 **Deadline:** CRMLS switches RETS off on **2027-01-25**. After that date there is no rollback.
-**Status:** Ready. Implemented and verified in development 2026-11-16; two review rounds of
-`predeploy-review-rails` done the same day, two findings left open with reasons
-(`docs/architecture/reviews/2026-11-16-slice-1-insgt-api.md`). Order rewritten 2026-11-30: slice 1
-ships in one release with slice 2a, and slice 2 no longer waits 24 hours for it. Awaiting Dan's push
-and merge.
+**Status:** Deployed 2026-12-01: push 1 is Heroku v686, released 11:52 UTC (deploy log in
+`deploy-crmls-mapping-defects.md`). The first hourly import's checks passed; the second import's
+check has no record yet, and the 24-hour checks are due 2026-12-02 from 11:53 UTC. Implemented and
+verified in development 2026-11-16; two review rounds of `predeploy-review-rails` done the same day,
+two findings left open with reasons (`docs/architecture/reviews/2026-11-16-slice-1-insgt-api.md`).
+Order rewritten 2026-11-30: slice 1 ships in one release with slice 2a, and slice 2 no longer waits
+24 hours for it.
 
 ## Where this sits in the order
 
