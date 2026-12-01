@@ -39,7 +39,10 @@ services:
       - "host.docker.internal:host-gateway"
 
   db:
-    image: postgres:15
+    # Pinned to the exact version production reports (`heroku pg:info --app insgtapi`, 18.4 since
+    # the 2026-11-30 upgrade). Heroku applies minor releases on its own schedule, so re-check
+    # there before bumping this.
+    image: postgres:18.4
     restart: unless-stopped
     mem_limit: 2g
     memswap_limit: 2g
@@ -55,7 +58,10 @@ services:
       - "127.0.0.1:5433:5432"
 
     volumes:
-      - insgt_postgres_data:/var/lib/postgresql/data
+      # The postgres image moved its volume from /var/lib/postgresql/data to /var/lib/postgresql
+      # in 18, with the cluster in a per-major subdirectory (18/docker). Mounting at the old path
+      # leaves the data on an anonymous volume that is lost when the container is recreated.
+      - insgt_postgres_data:/var/lib/postgresql
 
     healthcheck:
       test:
@@ -83,7 +89,9 @@ services:
 
 volumes:
   insgt_postgres_data:
-    name: insgt-platform-postgres-data
+    # A new volume, not the Postgres 15 one: a 15 data directory cannot be started by 18. The old
+    # volume (insgt-platform-postgres-data) is left untouched as the way back.
+    name: insgt-platform-postgres18-data
   redis-data:
     name: insgt-platform-redis-data
   cypress-cache:

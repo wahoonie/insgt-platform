@@ -17,7 +17,25 @@ RUN apt-get update && apt-get install -y \
     cargo \
     redis-tools \
     libpq-dev \
-    postgresql-client \
+    && rm -rf /var/lib/apt/lists/*
+
+# Postgres client tools on the same major version as the db service and production (18).
+# Debian trixie ships 17, and pg_dump refuses a server newer than itself, so the client comes
+# from the PostgreSQL project's own apt repository. That repository carries only the newest 18.x
+# release, so the client can be a few minor versions ahead of the server, which is supported.
+RUN install -d /usr/share/postgresql-common/pgdg \
+    && curl --fail --silent --show-error --location \
+        --output /usr/share/postgresql-common/pgdg/apt.postgresql.org.asc \
+        https://www.postgresql.org/media/keys/ACCC4CF8.asc \
+    && . /etc/os-release \
+    && printf '%s\n' \
+        'Types: deb' \
+        'URIs: https://apt.postgresql.org/pub/repos/apt' \
+        "Suites: ${VERSION_CODENAME}-pgdg" \
+        'Components: main' \
+        'Signed-By: /usr/share/postgresql-common/pgdg/apt.postgresql.org.asc' \
+        > /etc/apt/sources.list.d/pgdg.sources \
+    && apt-get update && apt-get install -y --no-install-recommends postgresql-client-18 \
     && rm -rf /var/lib/apt/lists/*
 
 # Install mise as vscode user
