@@ -98,7 +98,8 @@ Render.com, auto-deploy from git, config in `render.yaml`. Build (`bin/render-bu
 
 ## Known Debt / Gotchas
 
-- **Custom-domain routing hits the API on every request, uncached** — and `InsightPhoto.listing_exists?` *loops* over an API subdomain allowlist, so a single request can make several blocking HTTP calls before routing resolves.
+- **The root of a vanity domain asks the API during routing, uncached** — `InsightPhoto.listing_exists?` runs in `CustomDomainConstraint`, then the controller fetches the listing, so two blocking calls per page. The root of insightlistings.com and our other own hosts makes none and 404s.
+- **An unreachable API is a 503.** `InsightPhoto` reconnects once on a network error (5s connect, 30s read), then raises `InsightPhoto::ApiUnavailable`, mapped to 503 in `config/application.rb`. An empty or non-JSON API response still renders as not found.
 - **Floor-plan PDFs are served from unsigned, public S3 URLs.** The `:print` branch of `ImageHandler#url` returns `https://{bucket}.s3-us-west-1.amazonaws.com/{key}` directly — no signature, no expiration. `ImageHandler#s3_resource` builds an `Aws::S3::Resource` with credentials but **is never called**; it is dead code.
 - Vendored JS is updated by hand-replacing files.
 - No app-specific Claude skill covers this repo.
