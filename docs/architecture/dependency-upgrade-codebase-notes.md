@@ -104,5 +104,11 @@ Each was broken on purpose and went red: the week view's `[events]` binding, `ng
 
 Starts at the first production hour the handler is live, and only once post-deploy check 3 has shown exactly one notice. The engineer records here the deploy's `release=<epoch>` line and that hour. The error classes seen from then until slice 1 deploys are the Angular 19 baseline (D15).
 
-- Deploy `release=`: *(engineer)*
-- First live hour: *(engineer)*
+- **Deploy:** `release=1796233756` — 2026-12-02 17:49:16 UTC — `sha=a0aee685` on `main`: the slice's `3422d9a8` plus `chore: bump version`, which changes only `package.json`, to 9.70.0. Notices therefore carry `revision: 9.70.0`. The lock's root `version` still reads 9.69.0; `npm ci` accepts it (exit 0), and the next npm command in insgt-ops rewrites that one line.
+- **The window starts:** 2026-12-02, the 17:00 UTC hour (12:00 EST), from 17:49:16 UTC.
+- **Post-deploy checks:**
+  - 1 — `ngsw.json` is `no-cache`;
+  - 2 — production's `index.html` names this build's `main`, and the key is in the served chunk (`1`, `1`);
+  - 3 — exactly one notice at 17:52 UTC: Honeybadger fault **135960390**, class `Error`, message `insgt-ops deploy check 2026-12-0X`, URL `https://ops.insightphotos.net/#/scheduler` with no query string, environment `production`, client 6.17.4, one `polyfills-BUUDEW7V.js` frame. The revision and the absence of a referrer, cookie, params, session and breadcrumbs on the fault's Environment and Context tabs are *pending the engineer's look*;
+  - 4 — *pending*: the update log's last entry against `/ngsw/state`'s latest manifest hash.
+- **Fault 135960390 is the deliberate deploy check, not a baseline error class.** Resolve or tag it, and leave it out of the D15 comparison.
