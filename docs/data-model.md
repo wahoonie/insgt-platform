@@ -24,6 +24,8 @@ A Listing is a supplementary entity built around an Order and its children. It c
 
 This allows customers to receive a public virtual tour URL they can submit to the MLS, combining our produced media with live listing data (price, beds/baths, description, agent info).
 
+A listing's HOA fee is two columns: `hoa_price`, the fee as stated in whole dollars, and `hoa_frequency`, the period it is charged over (monthly, quarterly, annually, or NULL when no period is known). The fee is never converted to a monthly figure; every reader prints the period beside it. Before 2026-11 `hoa_price` was a monthly amount by convention, and those rows were marked monthly. See `docs/architecture/crmls-recore.md` §9.
+
 ### Accounts
 
 Accounts are the organizing principle for users of the system. Each account has multiple users assigned to the account with different roles.

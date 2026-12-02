@@ -1,0 +1,393 @@
+# Dependency Upgrade — insgt-ops, Angular 19.2.19 → 22.3.0 and every other package to latest compatible
+
+**Repo:** `apps/insgt-ops` · **Platform:** S3 + CloudFront, deployed from the Mac with `npm run deploy:prod` (`DEPLOY.md`)
+**Status:** v4 — slice 0 implemented and reviewed (insgt-ops branch `chore/dependency-upgrade-slice-0`, not yet deployed); its findings are amended in below and its numbers and `file:line` map are in `dependency-upgrade-codebase-notes.md`. OD1–OD12 answered (§7.1); none open; the document itself is not yet through an adversarial pass (`architecture-planning` Phase 4)
+**Version:** 4 · **Last updated:** 2026-12-02
+**Baseline:** `main` @ `9e98c73e`, app version 9.69.0, working tree clean
+**Supersedes:** the scheduling decision in `apps/insgt-ops/docs/angular-upgrade-assessment.md` §0 (deferred 2026-08-08). That document's analysis stands and is cited below as "assessment §n"; its counts are from 2026-08-07 and are re-derived here where used.
+**Companion files:** `docs/plans/dependency-upgrade-slice-0-prompt.md` (slice 0 prompt) and `docs/plans/dependency-upgrade-slice-1-prompt.md` (slice 1 prompt), both at v3. `dependency-upgrade-codebase-notes.md` does not exist yet; slice 0 creates it at write-back.
+
+**How to read this document.** A *fact* carries its source: a `file:line`, an `npm view` field read on 2026-12-01, or a dated page. *Assumption*, *estimate* and `UNVERIFIED` are labelled. Nothing was installed and no code was changed to write it. Slice prompts cite section numbers; they do not restate rules. v2 and v3 were revised from the engineer's answers on copies, without access to either repo: they hold no new measurement except the host's Node version, which the engineer pasted (§2.3). Whatever they add about slice 0 that a command would have to confirm is labelled `UNVERIFIED` and pinned by slice 0's plan.
+
+---
+
+## 1. Purpose and non-goals
+
+### 1.1 Purpose
+
+Move insgt-ops from Angular 19 to Angular 22, and every other package in `package.json` to the latest stable version that is mutually compatible, in slices that each deploy alone.
+
+The beneficiary is the engineer, not the user of the app: no slice is meant to change what staff see. What it buys:
+
+- Angular 19 is out of support ("Angular versions v2 to v19 are no longer supported", angular.dev/reference/releases, read 2026-12-01). Angular 20's LTS ended 2026-11-28. Angular 22 is the only major in active support (to 2027-06; LTS to 2028-06).
+- ESLint 9 has been end-of-life since 2026-08-06 (eslint.org/version-support).
+- The re-evaluation triggers the August deferral set have fired: `@ngrx/store` 22.0.1 is stable (published 2026-09-10), and November 2026 has passed.
+- Angular 19 receives no security fixes. CVE-2026-88060 was fixed in 20.3.30, 21.2.22 and 22.1.4, and the excerpt lists no 19.x fix (tenable.com/cve/CVE-2026-88060, read 2026-12-01 as a search-result excerpt, not the advisory). Slice 1's target, 20.3.35, is past that fix, but Angular 20's LTS has ended, so slice 1 does not restore patch coverage. Slice 2 restores it only if Angular 21 is still in LTS on the day it deploys, which this document has not checked (`UNVERIFIED`); slice 3 does. The engineer's instruction of 2026-12-01 is that the upgrade starts now for this reason (OD9).
+
+### 1.2 Non-goals
+
+1. *Withdrawn in v2 (OD4).* The control-flow migration (`*ngIf` → `@if`) is slice 10 (D18). Until that slice it stays out of scope: 946 `*ngIf`, 151 `*ngFor` and 39 `ngSwitch` hits remain in templates (§2.3); the directives are deprecated since v20 with no stated removal version (§3.4).
+2. No NgModule → standalone conversion, no zoneless, no signal migrations, no OnPush adoption.
+3. No Angular Material theming redesign (assessment §6 covers what changed between 19 and 21).
+4. No CI and no staging environment (assessment §8 "tests must come first"). The engineer answered OD2 with a narrow slice 0 (D16): error reporting, a service-worker update rehearsal, and Cypress specs for the smoke surfaces that automate. Nothing else of the assessment's pre-work is in scope, and that remains the largest risk the plan accepts.
+5. No change to hash routing, the service worker deploy invariants, or `DEPLOY.md`'s file classes.
+6. No Node major change. The container's Node 22.23.5 satisfies every target (§3.1), and the host that deploys is on the same version (D19).
+7. No other repo. insgt-app, insgt-photographers, insgt-disclosure-gallery and `lib/insgt-ui` are untouched.
+
+---
+
+## 2. Baseline (2026-12-01, `main` @ `9e98c73e`)
+
+Each check was run the way the repo runs it (`package.json` scripts; `README.md` §Build; there is no CI — `ls .github/workflows` → "No such file or directory"). Logs are in the session scratchpad and are not durable; slice 0 re-runs the baseline first and stores it under `/tmp/slice-dependency-upgrade-slice-0/evidence/`.
+
+### 2.1 Checks
+
+| Check | Command | Exit | Result |
+| :-- | :-- | :-- | :-- |
+| Lint | `npm run lint` (`ng lint`) | **1** | **Does not run.** `Failed to load plugin '@angular-eslint' … Cannot find module '@typescript-eslint/utils'`. No file was linted, so the number of lint findings is unknown. |
+| Unit | `npm run test` (`vitest run`, Vitest 4.1.10) | 0 | 43 files, 625 tests passed, 14.3 s |
+| Production build | `npm run build:prod` | 0 | 18 s; 9 warnings (§2.2) |
+| Cypress | `xvfb-run -a npm run test:e2e` (`cypress run`, 64 spec files) against `bin/dev api ops` | 0 | 64 specs, 489 tests, all passed, 18 min 03 s (1,134 s wall clock) |
+
+**The lint failure is in the committed lockfile, not only in this container.** `@angular-eslint/utils@19.8.1` declares the peer `@typescript-eslint/utils ^7.11.0 || ^8.0.0` (`package-lock.json:598–610`), and the lock holds no `node_modules/@typescript-eslint/utils` entry (`grep -c '"node_modules/@typescript-eslint/utils"' package-lock.json` → `0`; the only `@typescript-eslint/*` package entry is `parser`). `npm config get legacy-peer-deps` → `false`. Slice 0 repairs this first (D16, §6.3), because a slice cannot prove "lint unchanged" against a check that does not run.
+
+*v4, from slice 0:* the diagnosis above was incomplete. `npm ci` on an rsync copy of `9e98c73e` exits 1 with `EUSAGE` ("package.json and package-lock.json … are in sync"). It names 38 missing entries — the seven `@typescript-eslint/*@8.74.0` packages with their dependencies, and `vitest/node_modules/esbuild@0.28.2` with 26 platform packages — and `brace-expansion@5.0.4` as too old; the lock's root version also lagged `package.json` (9.68.1 against 9.69.0). The repair (`60bd2db0`) added all of it and changed no direct dependency. After it, lint runs with exit 0 and 0 findings over 941 `.ts` files and 242 templates.
+
+### 2.2 Build warnings that already exist
+
+| Warning | Source |
+| :-- | :-- |
+| `bundle initial exceeded maximum budget. Budget 2.00 MB was not met by 627.64 kB with a total of 2.63 MB` | build log |
+| `schedule-dashboard.page.css exceeded maximum budget` (10.39 kB of 6 kB) and `photo-grids.css` (6.79 kB of 6 kB) | build log |
+| Six `is not ESM` CommonJS warnings: `moment`, `qrcode`, `namespace-emitter`, `@transloadit/prettier-bytes`, `mime-match`, `retry` | build log |
+| Tailwind: `@tailwindcss/line-clamp` plugin "is now included by default" | build log; `tailwind.config.js:586` |
+
+Initial bundle: 2.63 MB raw. This is the number every slice compares against.
+
+### 2.3 Where the app is
+
+| Fact | Value | Source |
+| :-- | :-- | :-- |
+| Angular framework | 19.2.19 (`^19.2.10`) | `npm ls --depth=0` |
+| CLI / builder package | 19.2.22, `@angular-devkit/build-angular` | `npm ls` |
+| Builder | `@angular-devkit/build-angular:application` (esbuild), flat output (`outputPath.browser: ""`) | `angular.json:18–22` |
+| Bootstrap | `platformBrowserDynamic().bootstrapModule(AppModule)` | `src/main.ts:11` |
+| TypeScript | 5.5.4 (`~5.5.4`) | `npm ls` |
+| tsconfig | `moduleResolution: node`, `baseUrl: ./`, `module: es2020`, `target: ES2022`, `typeRoots`, no `angularCompilerOptions`, no `types` | `tsconfig.json` (the only tsconfig) |
+| Node / npm | 22.23.5 / 10.9.9; `.tool-versions` → `nodejs 22` | `node -v`, `npm -v` |
+| Node on the host that deploys | 22.23.5, after `mise upgrade node` moved it from 22.23.4 on 2026-12-01 | the engineer's terminal output, pasted 2026-12-01 |
+| RxJS / zone.js | 7.8.2 / 0.15.1 | `npm ls` |
+| NgRx | 19.2.1, six packages, pinned exact | `package.json` |
+| Lint config | `.eslintrc.json` (legacy format); no `eslint.config.*` | `ls` |
+| Components | 244 `@Component(`, 237 `standalone: false`, 43 with an explicit `changeDetection:` | grep over `src`, 2026-12-01 |
+| Templates | 946 `*ngIf`, 151 `*ngFor`, 39 `ngSwitch`, 615 lines opening `@if/@for/@switch`, 252 `?.` | grep over `src/**/*.html`, 2026-12-01 |
+| Not used | `reportProgress`, `ComponentFactoryResolver`, `provideRoutes`, Hammer, `provideZoneChangeDetection`, `ErrorHandler`, NgRx `act(`, `tapResponse` — 0 hits each | grep over `src/**/*.ts` |
+
+### 2.4 Contradictions found
+
+1. **`DEPLOY.md` says "older `browser` builder"; `angular.json:18` says `application`.** The output is flat either way because `outputPath.browser` is `""`. The deploy scripts depend on the flat layout, not on the builder name. Slice 1 corrects the sentence at write-back.
+2. **`ng update` (CLI 19.2.22) offers `@angular/core 19.2.19 -> 20.3.9`; the registry's newest 20.x is 20.3.35** (CLI 20.3.43). `UNVERIFIED` why the CLI lists an older patch. Slices name exact versions (§4) and verify the installed version, not the CLI's suggestion.
+3. **`@tailwindcss/{aspect-ratio,forms,line-clamp,typography}` are specified as `"latest"`** in `package.json`, so their versions are whatever the lock last resolved. D14 pins them.
+4. **`insgt-ops/CLAUDE.md` Trap 8 expects `ERESOLVE` without the `@types/node` override "via `@angular-devkit/build-angular`".** That chain changes at every Angular hop; each Angular slice re-tests it rather than assuming it (§6.0 K4).
+5. **v1's K6 asked for "the refresh dialog after a deploy" on the dev build, before deploy.** A dev build cannot show an update from one deployed build to the next, and a service worker is normally registered only in production builds (`UNVERIFIED` for this repo — slice 0's plan reads the registration call). v2 moves that check to K7 (§6.0). *v4:* resolved by slice 0 — the worker registers only in production builds (`app.module.ts:59`), and it does register for a production build served on `localhost`.
+
+---
+
+## 3. Constraints
+
+All ranges are `npm view <pkg>@<version> peerDependencies engines`, read 2026-12-01, unless a page is named.
+
+### 3.1 Angular's supported ranges
+
+| Angular | Node | TypeScript | RxJS | zone.js (optional peer) |
+| :-- | :-- | :-- | :-- | :-- |
+| 20.3.35 | `^20.19.0 \|\| ^22.12.0 \|\| >=24.0.0` | `>=5.8 <6.0` | `^6.5.3 \|\| ^7.4.0` | `~0.15.0` |
+| 21.2.26 | same | `>=5.9 <6.1` (compiler-cli); `>=5.9 <6.0` (`@angular/build`, `build-angular` 21.2.31) | same | `~0.15.0 \|\| ~0.16.0` |
+| 22.3.0 | `^22.22.3 \|\| ^24.15.0 \|\| >=26.0.0` | `>=6.0 <6.1` | same | `~0.15.0 \|\| ~0.16.0` |
+
+angular.dev/reference/versions agrees on every row. Consequences:
+
+- **Node 22.23.5 satisfies all three.** The host that runs `npm run deploy:prod` is on 22.23.5 as of 2026-12-01 (§2.3, D19), above the 22.22.3 floor slice 3 needs.
+- **TypeScript 5.9.3 serves both Angular 20 and 21; 6.0.3 is required at 22.** TypeScript 7.0.2 is excluded (§5 H1).
+- **RxJS 7.8.2 is already the latest stable** and inside every range.
+- Update path is one major at a time: 19 → 20 → 21 → 22 (angular.dev/reference/releases).
+
+### 3.2 Peer ranges on `@angular/core`, per library
+
+| Library | Installed (peer) | For Angular 20 | For Angular 21 | For Angular 22 | Latest |
+| :-- | :-- | :-- | :-- | :-- | :-- |
+| `@angular/material`, `cdk`, `google-maps`, `material-moment-adapter` | 19.2.19 | 20.2.14 (`^20 \|\| ^21`) | 21.2.14 (`^21 \|\| ^22`) | 22.3.0 (`^22 \|\| ^23`) | 22.3.0 |
+| `@ngrx/*` (6 packages) | 19.2.1 (`^19`) | 20.1.0 (`^20.0.0`) | 21.1.1 (`^21.0.0`) | 22.0.1 (`^22.0.0`) | 22.0.1 |
+| `@ng-select/ng-select` | 14.9.0 (`^19.0.0`) | 20.7.0 (`^20.0.0`) | 21.8.2 (`^21.0.0`) | 24.2.1 (`^22.0.0`, plus `@angular/cdk ^22.0.0`) | 24.2.1 |
+| `@fortawesome/angular-fontawesome` | 1.0.0 (`^19.0.0`) | 3.0.0 (`^20.0.0`) | 4.0.0 (`^21.0.0`) | 5.1.0 (`^22.0.0`) | 5.1.0 |
+| `ng2-file-upload` | 8.0.0 (`^19.0.0`, held installable by an override) | 9.0.0 (`^20.0.0`) | 10.0.0 (`^21.x.x`) | 12.0.0 (`^22.x.x`) | 12.0.0 |
+| `angularx-qrcode` | 19.0.0 (`^19.0.0`) | 20.0.0 (`^20.0.0`) | 21.0.5 (`^21.0.0`) | 22.0.1 (`>=22.0.0 <23.0.0`) | 22.0.1 |
+| `angular-calendar` | 0.31.1 (`>=15.0.0`) | 0.31.1 still fits | 0.31.1 still fits | 0.31.1 still fits; 0.32.2 needs `>=20.2.0` | 0.32.2 |
+| `ng2-charts` | 6.0.1 (`>=17.0.0`) | 6.0.1 still fits | 6.0.1 still fits | 6.0.1 still fits; 11.0.0 needs `>=22.0.0` | 11.0.0 |
+| `@angular-eslint/*` (5 packages) | 19.8.1 (no Angular peer; bundles its own compiler) | 20.7.0 | 21.4.0 | 22.8.0 | 22.8.0 |
+
+**The first six rows peer on exactly one Angular major.** With `legacy-peer-deps` off, an Angular major bump that leaves any of them behind does not resolve. That is why D3 moves them with Angular instead of in a later slice.
+
+### 3.3 Tooling ranges
+
+| Package | Constraint | Source |
+| :-- | :-- | :-- |
+| `@typescript-eslint/parser` 8.74.0 | `typescript >=4.8.4 <6.1.0`; `eslint ^8.57.0 \|\| ^9.0.0 \|\| ^10.0.0` | npm |
+| `@angular-eslint/*` 20.7.0 | `eslint ^8.57.0 \|\| ^9.0.0` | npm |
+| `@angular-eslint/*` 21.4.0 | `eslint ^8.57.0 \|\| ^9.0.0 \|\| ^10.0.0` | npm |
+| `@angular-eslint/*` 22.8.0 | `eslint ^9.0.0 \|\| ^10.0.0`; **flat config only** ("drop support for eslint v8 and legacy eslintrc config format (#3056)", angular-eslint CHANGELOG 22.0.0) | npm; changelog |
+| `eslint` 10.16.0 | Node `^20.19.0 \|\| ^22.13.0 \|\| >=24`; **`.eslintrc*` no longer read** (eslint.org/docs/latest/use/migrate-to-10.0.0) | npm; page |
+| `@angular/build` (inside `build-angular`) | ships `vite` 7.3.7 (20.3.43), 7.3.8 (21.2.31), 8.3.8 (22.3.0); peer `vitest ^3.1.1` (20), `^4.0.8` (21), `^4.0.8 \|\| ^5.0.0` (22), optional | npm |
+| `vitest` 5.1.2 | Node `^22.12.0 \|\| ^24.0.0 \|\| >=26.0.0`; `vite ^6.4.0 \|\| ^7.0.0 \|\| ^8.0.0`; `@types/node ^22.0.0 \|\| >=24.0.0` (optional) | npm |
+| `cypress` 16.5.0 | Node `^22.0.0 \|\| ^24.0.0 \|\| >=26.0.0` | npm |
+| `jsdom` 31.0.1 | Node `^22.22.2 \|\| ^24.15.0 \|\| >=26.0.0` | npm |
+| `tailwindcss` | builder peer `^2.0.0 \|\| ^3.0.0 \|\| ^4.0.0` at every Angular version | npm |
+| `@uppy/file-input` 4.2.2 (its latest, 2025-08-01) | `@uppy/core ^4.5.2` | npm |
+| `@uppy/aws-s3` 6.3.1 | `@uppy/core ^6.3.1` | npm |
+| `angular-calendar` 0.32.2 | `angular-draggable-droppable ^9.0.1`, `angular-resizable-element ^8.0.0`, `date-fns ^4.0.0` (optional) | npm |
+
+### 3.4 What the update guides require
+
+**Limit of this section.** angular.dev/update-guide renders nothing to a fetch, and its data file (`adev/src/app/features/update/recommendations.ts`) was readable only as a paraphrase for v20–v22. The step lists below are therefore paraphrased, not quoted. Each Angular slice's plan reads the guide for its hop and reconciles it against this section (§6.0 K5); a step found there and missing here is a plan gap to pin, not a reason to skip it.
+
+Steps that match something in this repo (§2.3):
+
+| Hop | Step (paraphrased) | Hits here |
+| :-- | :-- | :-- |
+| → 20 | TypeScript ≥ 5.8 | 5.5.4 today |
+| → 20 | Set `moduleResolution` to `bundler` | `tsconfig.json` has `node` |
+| → 20 | Template parentheses are now respected; `in`/`void` as property names need `this.` | `UNVERIFIED` — plan greps |
+| → 20 | AsyncPipe errors go to `ErrorHandler`; listener errors rethrown in tests | no `ErrorHandler` in the app at the baseline (assessment §0.1.5, not executed); slice 0 adds one (D16), so from slice 1 on these errors reach the tracker |
+| → 20 | `ngIf`/`ngFor`/`ngSwitch` deprecated | 1136 hits; migrated in slice 10 (D18) |
+| → 21 | Zone-based apps add `provideZoneChangeDetection()` to root providers (a v21 migration exists: "Add migration for zoneless by default") | NgModule bootstrap, `src/main.ts:11`; 0 hits today |
+| → 21 | TypeScript ≥ 5.9 | covered by slice 1 (D2) |
+| → 21 | CDK overlays may use the native top layer; `OVERLAY_DEFAULT_CONFIG` restores the old stacking | Material dialogs, menus, selects throughout |
+| → 21 | Host-binding type checks on; `FormArray`/`formArray` directive name conflicts | `UNVERIFIED` — plan greps |
+| → 22 | Node ≥ 22.22.3; TypeScript 6.0 | §3.1 |
+| → 22 | Components default to OnPush; `ng update` adds `ChangeDetectionStrategy.Eager` where none is set | 244 components, 43 with an explicit strategy → about 201 edited by the migration (estimate) |
+| → 22 | `strictTemplates` defaults to true; `fullTemplateTypeCheck` removed | no `angularCompilerOptions` at all in `tsconfig.json` — whether the migration writes an explicit `false` is `UNVERIFIED` (OD5) |
+| → 22 | `?.` in templates returns `undefined`; new nullability diagnostics | 252 `?.` in templates |
+| → 22 | `FetchBackend` is the default; upload progress needs `provideHttpClient(withXhr())` | 0 `reportProgress`; uploads go through ng2-file-upload and Uppy, which use their own transport (assumption — plan confirms) |
+| → 22 | `paramsInheritanceStrategy` defaults to `always` | router is used app-wide; plan audits route params |
+| → 22 | Webpack builders deprecated; "move application builds to `@angular/build`" | already on the `application` builder through the `build-angular` package; slice 2 has already moved it to `@angular/build` by then (D17) |
+| → 22 | `data-*` attributes no longer bind inputs; duplicate bindings and multiple matching selectors are compile errors | `UNVERIFIED` — the build finds them |
+
+TypeScript 6.0 (devblogs.microsoft.com, 2026-03-23, partly read as a summary): `types` defaults to `[]`, `rootDir` defaults to the tsconfig directory, `strict` defaults to true; `moduleResolution: node` and `baseUrl` are deprecated (errors in 7.0, silenced in 6.0 by `"ignoreDeprecations": "6.0"`). `tsconfig.json` sets `baseUrl`, `moduleResolution: node` and no `strict`, so slice 3 touches all of these.
+
+NgRx (ngrx migration guides v20/v21/v22, raw markdown): `ng update @ngrx/store@<major>` exists for each. Breaking for the packages used here: v20 `getInitialState` is type-safe (`@ngrx/entity`, 5 import sites) and the `act` operator is removed (0 hits); v22 `selectId` return type is inferred, callback-style `tapResponse` removed (0 hits). v21 lists none for these packages.
+
+---
+
+## 4. Decisions
+
+Numbered; slice prompts cite them. "Target" is the exact version to install; the `package.json` range style of each line is kept (caret where it has one, exact for NgRx and `angularx-qrcode`).
+
+**D1 — Angular lands on 22.3.0, through 20 and 21, one major per slice.** Framework packages `@angular/{animations,common,compiler,compiler-cli,core,forms,language-service,platform-browser,platform-browser-dynamic,router,service-worker}`: 20.3.35 → 21.2.26 → 22.3.0. `@angular/cli` and `@angular-devkit/build-angular`: 20.3.43 → 21.2.31 → 22.3.0. `@angular/{material,cdk,google-maps,material-moment-adapter}`: 20.2.14 → 21.2.14 → 22.3.0. Each hop runs `ng update @angular/core@N @angular/cli@N` then `ng update @angular/material@N`, and lets the schematics edit the code. If a newer patch of the same major exists when the slice starts, the slice takes it and records it at write-back.
+
+**D2 — TypeScript: 5.9.3 in slice 1, unchanged in slice 2, 6.0.3 in slice 3.** 5.9.3 is the newest version inside Angular 20's `>=5.8 <6.0` and also satisfies 21, so the compiler moves once per boundary it has to cross.
+
+**D3 — Libraries that peer on exactly one Angular major move in the same slice as that major.** These are NgRx, ng-select, angular-fontawesome, ng2-file-upload, angularx-qrcode (§3.2), and angular-eslint through 21. No slice uses `--force` or `--legacy-peer-deps`, and every slice ends with `npm ls` reporting no invalid or missing peer. This departs from "Angular first, coupled libraries after" as a strict order; the alternative leaves two deployed states whose dependency tree npm itself rejects. The engineer accepted this on 2026-12-01 (OD1); slice 1's trial run still happens, to record the command-line order (§6.2), not to reopen the decision.
+
+| Library | Slice 1 (Angular 20) | Slice 2 (Angular 21) | Slice 3 (Angular 22) |
+| :-- | :-- | :-- | :-- |
+| `@ngrx/{effects,entity,operators,router-store,store,store-devtools}` | 20.1.0 | 21.1.1 | 22.0.1 |
+| `@ng-select/ng-select` | 20.7.0 | 21.8.2 | 24.2.1 |
+| `@fortawesome/angular-fontawesome` | 3.0.0 | 4.0.0 | 5.1.0 |
+| `ng2-file-upload` | 9.0.0 | 10.0.0 | 12.0.0 |
+| `angularx-qrcode` | 20.0.0 | 21.0.5 | 22.0.1 |
+| `@angular-eslint/{builder,eslint-plugin,eslint-plugin-template,schematics,template-parser}` | 20.7.0 | 21.4.0 | stays 21.4.0 (D9) |
+
+`@fortawesome/angular-fontawesome` 2.0.1 also fits Angular 20; 3.0.0 is chosen because it is the newest for that major and "otherwise backwards compatible with 2.x" (its CHANGELOG). 2.0.0 converted the components to signal inputs and OnPush and changed the programmatic API; 46 files import the package.
+
+**D4 — The `ng2-file-upload` override is deleted in slice 1.** It exists only to keep 8.0.0 installable against a newer Angular (`insgt-ops/CLAUDE.md` Trap 8); from 9.0.0 the package's own peer matches.
+
+**D5 — The `@angular/build → vite ^6.4.3` override is removed in slice 1, if and only if the installed vite carries the two fixes it was added for.** `@angular/build` 20.3.43 depends on `vite 7.3.7`, so a `^6.4.3` override would force a major downgrade inside the builder. The plan names the two advisories from the commit that added the override and shows `npm audit` clean for them on 7.3.7; if it is not clean, the override is rewritten to the patched 7.x and stays.
+
+**D6 — `rxjs` stays `^7.4.0` (7.8.2 installed, the latest stable). `zone.js` moves to 0.16.3 in slice 4**, the first slice after Angular 21 makes `~0.16.0` legal.
+
+**D7 — `angular-calendar` 0.32.2 and `date-fns` 4.4.0 move together, in slice 4,** with `angular-draggable-droppable` 9.0.1 and `angular-resizable-element` 8.0.3 added as direct dependencies. The calendar uses the date-fns adapter (`src/app/app.module.ts:9`), and 0.32.0 states "date-fns v4 is now required", so the two cannot be separated. date-fns is imported in 8 files, angular-calendar in 5.
+
+**D8 — `ng2-charts` 11.0.0 and `@fortawesome/fontawesome-svg-core` 7.3.1 land in slice 4.** The three icon packs are already 7.3.1; the core is the one Font Awesome package still on 6.
+
+**D9 — Lint stack: flat config, then angular-eslint 22.8.0 and ESLint 10.16.0, in slice 5.** angular-eslint 22 and ESLint 10 both refuse `.eslintrc.json`, so the config conversion is the slice. Until then angular-eslint stays at 21.4.0, the newest version that still reads the legacy format, and ESLint stays on 9. Rule drift on the way is handled where it arrives: angular-eslint 21 adds `prefer-control-flow` to the recommended template config, which slice 2 sets to `"off"` with a comment citing slice 10 (D18), and which slice 10 removes again in whatever config format exists by then; angular-eslint 22 makes `prefer-on-push-component-change-detection` recommended, which slice 5 sets to `"off"` (non-goal 2). `@typescript-eslint/parser` → 8.74.0 in slice 5.
+
+**D10 — Test stack in slice 6: Cypress 16.5.0, Vitest 5.1.2, jsdom 31.0.1, `@types/node` 22.20.7, dotenv 18.0.10, knip 6.49.0.** Cypress 16 removes `Cypress.env()` (12 calls in 4 files under `cypress/`); the slice moves them to the replacement the Cypress 16 migration guide names. `@types/node` changes in `devDependencies` and in `overrides` in one commit (Trap 8: the two specs must be string-identical).
+
+**D11 — Tailwind 4.3.5 in slice 7, as its own slice.** `@tailwindcss/line-clamp` and `@tailwindcss/aspect-ratio` are removed (both are core utilities in v4, and neither plugin's peer range names v4); `@tailwindcss/forms` 0.5.11 and `@tailwindcss/typography` 0.5.20 stay and are pinned with carets. Nothing in the dependency graph forces this slice; it is here because the target is "latest", and it is the one slice whose purpose is visual risk. The engineer kept it in the upgrade as slice 7 (OD7).
+
+**D12 — Patch and minor bumps of everything else are one slice (8):** `@fancyapps/ui` 6.1.15, `chart.js` 4.6.2, `js-cookie` 3.0.8, `libphonenumber-js` 1.13.17, `lodash-es` 4.18.1, `moment` 2.31.0, `postcss` 8.5.34, `autoprefixer` 10.7.1, `tslib` 2.9.1, `jquery` 3.8.0, `@types/google.maps` 3.67.0. Already at latest and untouched: `animate.css` 4.1.1, `blueimp-load-image` 5.16.0, `@types/lodash-es` 4.17.12, `rxjs` 7.8.2.
+
+**D13 — `uuid` 14.0.3 and Uppy 6 are slice 9.** `uuid` is imported in 12 files. Uppy is one file (`src/app/floorplans/store/floor-plan-uploader.service.ts:7–14`): `@uppy/core` 6.3.2, `@uppy/aws-s3` 6.3.1, `@uppy/locales` 5.3.2, and `@uppy/file-input` **removed** — it was deprecated in Uppy 5 ("Remove `@uppy/file-input` from your dependencies", uppy.io migration guide), has no release after 4.2.2, and its peer pins `@uppy/core` to 4.x. `@uppy/aws-s3` 6 is a rewrite (one `signRequest` callback replaces `getUploadParameters` and the multipart callbacks), so this is a code change against the insgt-api signing endpoint, not a version bump. The engineer confirmed it goes ahead (OD8).
+
+**D14 — Every specifier in `package.json` is a version range, never a dist-tag.** The four `"latest"` entries are replaced with caret ranges in the slice that touches them (slice 7).
+
+**D15 — One slice, one deploy, one soak.** A slice is deployed with `npm run deploy:prod` from the host Mac, never from the container (D19), and rolled back with `npm run rollback -- <release>` (`DEPLOY.md`). The next slice does not start until the previous one has been in production for two working days with no staff report and, from slice 0 on, no error class in the tracker that the slice-0 baseline window did not show (D16). The engineer may shorten that for slices 5 and 6, which ship no runtime code. The two-day figure is v1's proposal; the engineer's answer to OD2 did not change it.
+
+**D16 — Slice 0 goes in front of slice 1 and makes the checks trustworthy before any version moves (OD2, answered 2026-12-01).** It has four parts, in this order:
+
+1. *Lockfile repair.* Moved here from slice 1, so that slice 0's own code is linted and its one `npm install` starts from a lock npm accepts. The rules of §6.3 apply. The lint exit status and finding count it records are the baseline for every later slice (K1).
+2. *Error reporting.* An `ErrorHandler` that reports uncaught errors to an error tracker and keeps the console output Angular's default handler gives. It ships on Angular 19 and soaks (D15) before slice 1, so the error classes of that window are the Angular 19 baseline. It has to precede slice 1 rather than ride with it: Angular 20 starts sending AsyncPipe errors to `ErrorHandler` (§3.4), and a handler first installed during the upgrade could not tell an old error from a new one. The tracker is Honeybadger (OD10).
+3. *Service-worker update rehearsal* (K7). The slice writes the script and runs it once, from the baseline build to a second build of the same commit that differs in one file, to prove the rehearsal itself works.
+4. *Cypress specs for the smoke surfaces that automate:* one Material dialog, one date picker, the schedules screen, one upload. They are written and green on Angular 19 at the baseline commit, because a spec written after a hop cannot say what Angular 19 did. The map and the refresh dialog stay with K6 and K7.
+
+Slice 0 changes the version of no existing dependency. It adds at most one direct dependency, Honeybadger's browser package (`@honeybadger-io/js` as far as this document knows; `UNVERIFIED`), at a version its plan pins from the registry. It is deployed and soaked like any other slice.
+
+*v4, as built:* `@honeybadger-io/js` 6.17.4, imported from `@honeybadger-io/js/dist/browser/honeybadger`, because the package's default typings need `node:stream`, which `@types/node@12` lacks. The client comes from `Honeybadger.factory()`, with no plugins: `configure()` would wrap every timer and `addEventListener` app-wide. Two plain `window` listeners, `error` and `unhandledrejection`, catch what happens outside Angular's zone; the second sees native promises only. Part 4 added two specs, not four: the dialog and the date picker were already covered and were broken on purpose against their existing specs instead.
+
+**D17 — The builder package moves from `@angular-devkit/build-angular` to `@angular/build` in slice 2 (OD6 and OD11, answered 2026-12-01).** The slice runs `ng update @angular/cli --name use-application-builder` after the Angular 21 update, as a commit of its own. v1 made the move conditional on a clean diff; it is unconditional, with two hard conditions: the flat `dist/` of K3 survives (if the migration rewrites `outputPath`, the slice restores `browser: ""`), and Trap 8's `@types/node` chain is re-tested under K4 on the new tree. Any `overrides` entry keyed on `@angular/build` that D5 left is re-checked in the same commit, because `@angular/build` becomes a direct dependency. It is in slice 2 rather than slice 3 so that a `dist/` or service-worker regression is not confounded with slice 3's change-detection and TypeScript 6 changes; K7 is the check that matters most for this commit. From then on D1's `@angular-devkit/build-angular` line reads `@angular/build`, 22.3.0 in slice 3. `UNVERIFIED` that CLI 21 offers the migration: slice 2's plan runs it on an rsync copy first, and if it is not offered, that is a gap the plan reports at its gate, not a reason to defer the move silently.
+
+**D18 — The control-flow migration is slice 10 (OD4, answered 2026-12-01).** `ng generate @angular/core:control-flow` converts the 1,136 `*ngIf` / `*ngFor` / `ngSwitch` uses (§2.3; the slice re-derives the count). It needs slice 3, because its output is reviewed under whatever OD5 decided about `strictTemplates`. It changes no dependency version, so the proposed order puts it after the slices that do; that order is not a dependency. Its last commit removes the `prefer-control-flow` `"off"` line of D9.
+
+**D19 — The host that deploys stays on the container's Node line, managed with mise (OD3, answered 2026-12-01).** The host moved from 22.23.4 to 22.23.5 with `mise upgrade node` on 2026-12-01 (§2.3). Deploys run from the host only. `.tool-versions` pins `nodejs 22`, a major and not a patch, so the pin alone does not prove the floor: every slice's handoff command block begins with `node -v`, and from slice 3 on the expected output is 22.22.3 or later.
+
+**D20 — The instructions that contradict this plan change now, not at slice 3 (OD9, answered 2026-12-01).** The platform `CLAUDE.md` sentence that insgt-ops "is on 19 and is not being upgraded right now" is corrected in a docs commit of its own before slice 0 starts, pointing at this document. `insgt-ops/CLAUDE.md`'s version line changes at every Angular slice's write-back, as in v1. The `insgt-ops-angular-developer` skill cannot describe Angular 22 before the code is on it: each Angular slice's write-back drafts the skill changes its hop needs, for the engineer's approval, and slice 3 drafts the rewrite for 22.
+
+---
+
+## 5. Held-back packages
+
+A package is held back when its target is lower than the registry's `latest`.
+
+| # | Package | Latest | Target | What holds it |
+| :-- | :-- | :-- | :-- | :-- |
+| H1 | `typescript` | 7.0.2 | **6.0.3** | `@angular/compiler-cli@22.3.0`, `@angular/build@22.3.0` and `@angular-devkit/build-angular@22.3.0` peer `typescript >=6.0 <6.1`; `@typescript-eslint/parser@8.74.0` peers `<6.1.0`. TypeScript 7.0 is the native compiler and "does not ship with an API" (devblogs.microsoft.com, 2026-07-08), which Angular's compiler and typescript-eslint both need. |
+| H2 | `@types/node` | 26.6.11 | **22.20.7** | Not a peer conflict: type definitions follow the runtime, and the runtime is Node 22 (`.tool-versions`). 26.x would type APIs that do not exist where the code runs. Vitest 5's optional peer `^22.0.0 \|\| >=24.0.0` accepts it. |
+| H3 | `jquery` | 4.1.0 | **3.8.0** | The vendored `vendor/js/jquery-ui-1.12.1.custom/jquery-ui.min.js` and `jquery.ui.touch-punch.min.js` (`angular.json:46–47`). Assumption, not verified by a run: jQuery UI 1.12 calls APIs jQuery 4 removed. No automated test covers the `window`-scoped jQuery UI behaviour (assessment §8), so a trial cannot prove it safe. Lifting it means replacing the vendored jQuery UI — a follow-up, not this upgrade. |
+| H4 | `@uppy/file-input` | 4.2.2 | **removed** (D13) | Listed because until slice 9 lands it holds `@uppy/core`, `@uppy/aws-s3` at 4.x and `@uppy/locales` at 4.8.4. The engineer confirmed slice 9 (OD8), so the hold is temporary. |
+| H5 | `@tailwindcss/aspect-ratio`, `@tailwindcss/line-clamp` | 0.4.2, 0.4.4 | **removed** (D11) | At latest already; removed because Tailwind 4 supersedes them. Until slice 7 they stay. |
+
+Held temporarily, by slice order rather than at the end: `@angular-eslint/*` at 21.4.0 and `eslint` at 9.39.5 until slice 5 (D9); `vitest` at 4.1.x until slice 6 — `@angular/build@20.3.43` peers `vitest ^3.1.1` (optional), and this repo runs Vitest standalone (`vitest.config.mts` header), so the plan for slice 1 confirms npm accepts 4.1.x beside it.
+
+Nothing else is held back: every other target in §4 equals the registry's `latest` on 2026-12-01.
+
+---
+
+## 6. Delivery slices
+
+### 6.0 Verification kit — every slice
+
+- **K1 Checks.** `npm run lint`, `npm run test`, `npm run build:prod`, and `xvfb-run -a npm run test:e2e` against `bin/dev api ops`, each captured with its exit status. Expected: lint's exit status and finding count equal to the slice-0 baseline (v1 wrote "exit 0", which the baseline may not be); unit and build exit 0; Cypress exit 0 with all specs passing. The floors are the counts slice 0 records after adding its specs, never lower than §2.1 (625 unit tests; 64 specs, 489 tests). *v4:* slice 0 recorded lint exit 0 with 0 findings, 654 unit tests in 44 files, and 67 specs with 496 tests (`dependency-upgrade-codebase-notes.md`).
+- **K2 Tree.** `npm ls` exits 0 with no `invalid` or `missing`; `npm ci` succeeds on an rsync copy of the repo in the scratchpad; `git status --short package-lock.json` is checked after every npm command (npm in this repo can prune the lock on its own).
+- **K3 Build output.** The four control files (`index.html`, `ngsw.json`, `ngsw-worker.js`, `manifest.webmanifest`) exist at the root of `dist/` and no `dist/browser/` directory appears (`DEPLOY.md` file classes). Initial bundle size is reported against 2.63 MB until slice 0 lands, then against the size slice 0 records (it adds the tracker's package): 2.69 MB. *v4:* `dist/index.html` holds no inline `<script>` (`grep -o -E '<script[^>]*>' dist/index.html | grep -v -c 'src='` → `0`). A frame of an error raised in inline script names the document URL, query included, and the error reporter does not strip it (§6.3); slice 2 changes the builder that writes this file.
+- **K4 Overrides.** Each entry of `package.json` `overrides` is either still needed (shown by removing it on the rsync copy and pasting the failure) or deleted in this slice.
+- **K5 Guide reconciliation.** Angular slices only: the plan lists every step of angular.dev/update-guide for the hop, marks each *done by schematic*, *done by hand*, or *not applicable* with the grep that shows it.
+- **K6 Engineer smoke.** The engineer clicks through the surfaces no test loads, on the dev build before deploy: the map (`/#/map`) and the slice's watch items (§6.1). Until slice 0's specs are green the list also holds schedules, one upload, one Material dialog and one date picker. This row is typed `engineer` in every slice's coverage table.
+- **K7 Service-worker update rehearsal.** *v4, rewritten from slice 0.* `node scripts/rehearse-update.mjs` (insgt-ops) builds HEAD and a copy differing in one `<meta>` line of `index.html`, serves both on `localhost` and runs `cypress/rehearsal/service-worker-update.cy.ts`. A slice whose question is "does the deployed build reach staff" points build A at the commit production is on and build B at the slice. The session runs it in the container; the engineer can run the same command on the host. Expected, in two cases, each on a fresh origin with the worker in control and finished caching A:
+  - *Reload:* the files are swapped and the page is reloaded once. `localStorage['insgt-ops.app-update.log']` gains a `reloading` entry with `trigger: 'navigation'` and `fromHash ≠ toHash`; build B's marker is present; nothing calls `console.error`.
+  - *Open tab:* the files are swapped with no reload and no navigation. At the app's own 5-minute check the log gains `trigger: 'idle'`, with the same conditions.
+  
+  There is no refresh dialog: since insgt-ops v9.55.0 updates are silent and deferred (`AppUpdateService`, `DEPLOY.md` Rollback). The worker offers an update only to a tab it has mapped, by that tab's first request through it, so the open-tab case sends one request first (`dependency-upgrade-codebase-notes.md`, *The K7 rehearsal*). Slice 0 also added `node scripts/rehearse-update.mjs error-report`, which proves the production error report the same way.
+- **K8 Release age (OD12, adopted 2026-12-01).** Every lock entry a slice adds or changes was published at least seven days before the install, read from the registry's `time` field; the plan lists the entries with their dates. D1's "takes the newer patch" means the newest patch that old, and a §4 target younger than that on the day is replaced by the previous patch and recorded at write-back. **Override:** the engineer may admit a younger release that fixes a published advisory. The override is given in chat, for a named package and version, and the plan records the advisory it answers; a session never grants it to itself, and a too-young release without one is a STOP. Enforcement: slice 0's plan tests on an rsync copy whether `npm install --before=<date>`, and `ng update` with `npm_config_before` set, refuse a too-young version (`UNVERIFIED`). If they do, installs run that way; either way the dated list is the evidence. The reason is the other half of the security picture: an upgrade to latest also pulls the newest releases, and in July 2026 stolen credentials were used to publish malware in the AsyncAPI and Jscrambler packages (csoonline.com, 2026-07-15, read as a search-result excerpt). *Assumption:* a compromised release is usually found within days of publication.
+
+### 6.1 Slice table
+
+Every slice lives in `insgt-ops` alone and has no cross-repo deploy ordering. **"Visible" is "nothing intended" for all eleven**: that is the nature of an upgrade, not a sequencing defect, and it is why K6 exists.
+
+| # | Slice | Scope | Prerequisite | What becomes visible | Dependency seam |
+| :-- | :-- | :-- | :-- | :-- | :-- |
+| 0 | Trustworthy checks (D16) | (1) Repair the lockfile so `ng lint` runs; record the true lint baseline. (2) An `ErrorHandler` reporting to Honeybadger (OD10). (3) The K7 rehearsal script. (4) Cypress specs for one Material dialog, one date picker, schedules, one upload. | Baseline §2 reproduced; platform `CLAUDE.md` corrected (D20) | Nothing to staff; errors now reach Honeybadger | Every later slice compares against its lint baseline, test floors and error baseline |
+| 1 | Angular 20 | (1) `ng update` core + CLI to 20.3.35 / 20.3.43, Material to 20.2.14. (2) TypeScript 5.9.3. (3) D3 column 1, D4, D5. (4) v20 guide steps. | 0 deployed and soaked; its recorded results reproduced | Nothing intended | Every later slice needs Angular ≥ 20 |
+| 2 | Angular 21 | `ng update` to 21.2.26 / 21.2.31, Material 21.2.14; D3 column 2; `provideZoneChangeDetection()`; `prefer-control-flow` off (D9); CDK overlay top-layer check; the builder package move (D17) | 1 deployed and soaked | Nothing intended; overlay stacking is the watch item, then the `dist/` layout and the service-worker update (K7) | zone.js 0.16 and Angular 22 need 21 |
+| 3 | Angular 22 | `ng update` to 22.3.0 (all four groups, the builder as `@angular/build`); TypeScript 6.0.3 with the tsconfig changes of §3.4; D3 column 3; the Eager migration; OD5's `strictTemplates` answer | 2 deployed and soaked; host on Node ≥ 22.22.3 (met 2026-12-01, D19; re-checked at the handoff) | Nothing intended; change-detection behaviour is the watch item | Slices 4–6 and 10 need Angular 22 and TypeScript 6 |
+| 4 | Angular-coupled libraries | D6 zone.js 0.16.3; D7 angular-calendar 0.32.2 + date-fns 4.4.0 + the two new peers; D8 ng2-charts 11.0.0, fontawesome-svg-core 7.3.1 | 3 | Nothing intended; the scheduler calendar and the KPI charts are the watch items | — |
+| 5 | Tooling: lint | D9: `.eslintrc.json` → `eslint.config.js`, angular-eslint 22.8.0, ESLint 10.16.0, `@typescript-eslint/parser` 8.74.0 | 3 | Nothing — no runtime code ships | — |
+| 6 | Tooling: tests and types | D10 | 3 (Vitest 5 beside `@angular/build` 22; `@types/node` 22 beside the 22 builder) | Nothing — no runtime code ships | — |
+| 7 | Tooling: Tailwind 4 | D11, D14 | 3; independent of 4–6 | Nothing intended; **every screen is the watch item** (utility renames, default border colour, browser floor Safari 16.4 / Chrome 111 / Firefox 128) | — |
+| 8 | The rest: patch and minor | D12 | 0 — can run at any point after it, including before slice 1 | Nothing intended | — |
+| 9 | The rest: majors | D13: uuid 14.0.3; Uppy 6 with `@uppy/file-input` removed | 8 | Nothing intended; floor-plan upload is the watch item | insgt-api's S3 signing endpoint is read, not changed — if the plan finds it must change, that is a cross-repo slice and a STOP |
+| 10 | Control-flow migration | D18: `ng generate @angular/core:control-flow`; remove the `prefer-control-flow` `"off"` line | 3; proposed last, after 9 | Nothing intended; **every template is the watch item** | — |
+
+Slices 4, 5, 6, 7 and 10 are independent of each other once 3 has landed; the table's order is the proposed order, not a dependency.
+
+### 6.2 Slice 1 notes
+
+- **The lockfile repair is no longer here.** v2 moved it to slice 0 (§6.3); slice 1 starts from a lint check that runs.
+- **ng-select crosses six majors (14.9.0 → 20.7.0)** and its changelog could not be read for this document (§8). The plan reads the release notes for 15 through 20 and greps the 2 import sites.
+- **angular-eslint 20** removes `component-class-suffix` and `directive-class-suffix` from the recommended config; `.eslintrc.json` already sets both to `"off"`, so nothing changes. It also stops suppressing template parse errors by default.
+- **Order inside the slice.** `ng update` refuses to move Angular while a peer-locked library is behind, and the libraries refuse the old Angular. The plan's trial run on an rsync copy establishes the order that resolves — which packages go on the `ng update` command line together — and pastes it.
+
+### 6.3 Slice 0 notes
+
+- **Lockfile repair first, alone, before anything else in the slice.** The commit adds what the lock is missing so that `ng lint` loads its plugin; it changes no version of any direct dependency. If lint then reports findings, that count is the baseline and is not fixed in this slice. If repairing the lock requires a decision beyond "let npm add the missing peer" — a direct `devDependency` on `@typescript-eslint/utils`, or a regenerated lock — the plan pins it (the `overrides` block is load-bearing; Trap 8).
+- **The tracker install comes after the repair, in its own commit.** v1 had the repair in slice 1. With slice 0 adding a dependency, an install on the unrepaired lock could write the missing peer into the same lock diff as the new package, and the repair would no longer be a commit that changes nothing else. This is an assumption about npm's behaviour, which is why the order is fixed rather than tested.
+- **The handler must not change what staff see.** No dialog, no toast, no redirect: the error is reported and then logged as it is today. Whether the tracker needs a key in the bundle, and where that key comes from at build time, is pinned by the plan against `DEPLOY.md`.
+- **The Honeybadger project and its key are the engineer's.** The session creates no account, project or key. The plan names what it needs — a browser API key for an insgt-ops project — and the engineer supplies it. *Assumption:* a browser key ships in the bundle and is public by design; the plan confirms that against Honeybadger's documentation. The plan also pins what a notice may carry: the error, the route and the app version, and no token, request body or form value.
+- **Reporting is on in production builds only.** The dev build and Cypress runs send nothing, so the baseline window holds production errors only.
+- **The error baseline is a window, not a count.** The slice's handoff names the first production hour the handler was live; the error classes seen from then until slice 1 deploys are what D15 compares against. That window may show errors that have always been there: they are recorded, not fixed in this slice.
+- **Bundle size.** The tracker's package adds to an initial bundle already over its warning budget (§2.2). The plan reads the `maximumError` budget in `angular.json` before the install; the size slice 0 reports replaces 2.63 MB as the comparison number (K3).
+- **v4 — what a notice carries, as built and reviewed:** the error's class, message and stack, a `<class>: <message>` fingerprint (hashed build-file names replaced), the page URL with both query strings removed and secret-bearing routes cut, the app version, the environment and the user agent. Never: cookies, params, session, context, headers, breadcrumbs, the referrer, anything thrown that is not an `Error` beyond its type, or a `SyntaxError`'s quoted input excerpt. The library logs nothing to the console, a page load sends at most 25 notices, and stack-frame URLs are sent as they are (the engineer, 2026-12-02; K3's inline-script check is why that holds).
+- **Specs follow the repo's existing Cypress conventions**, as the `insgt-ops-angular-developer` skill and the 64 existing specs state them; the slice adds no test tooling.
+- **`UNVERIFIED`, pinned by the plan:** where the service worker is registered and under what condition; whether any provider already replaces `ErrorHandler` (§2.3 found 0 hits for the token); the tracker package's version and peers; that `insgt-api` reports to Honeybadger; whether production stack traces are readable without a source-map upload, which would touch the deploy scripts and is reported at the plan gate, not added.
+
+---
+
+## 7. Open decisions
+
+No decision is open as of v3. OD5's method is accepted and its outcome is decided in slice 3's plan (§7.1).
+
+### 7.1 Answered on 2026-12-01
+
+| # | Answer | Recorded in |
+| :-- | :-- | :-- |
+| OD1 | Accepted: D3 stands. | D3 |
+| OD2 | A narrow slice 0 goes first: error reporting on Angular 19, a service-worker update rehearsal, and specs for the smoke surfaces that automate. No staging, no CI. | D16, K7, §6.3 |
+| OD3 | The host is updated with mise and is the only place deploys run from. Done 2026-12-01: 22.23.5. | D19, §2.3 |
+| OD4 | Yes, as its own slice. | D18, slice 10 |
+| OD5 | Method accepted: slice 3's plan measures, then the engineer decides. The decision itself is still to be made there. | §6.1 row 3 |
+| OD6 | Yes, move to `@angular/build`. | D17 |
+| OD7 | Tailwind 4 stays in the upgrade as slice 7. | D11 |
+| OD8 | Uppy 6 goes ahead. | D13, H4 |
+| OD9 | Now, not at slice 3: the upgrade starts immediately because an unsupported Angular receives no security fixes. | D20, §1.1 |
+| OD10 | Honeybadger. | D16, §6.3 |
+| OD11 | Yes: the builder package move goes in slice 2. | D17 |
+| OD12 | Adopted, with the engineer's override for critical patches. | K8 |
+
+### 7.2 The questions as v1 asked them
+
+Kept for the record; the answers are in §7.1. Each carries what would answer it, what each answer implies, and what waits.
+
+| # | Question | How to answer | Implies | Blocks |
+| :-- | :-- | :-- | :-- | :-- |
+| OD1 | D3 moves the single-major libraries with Angular. The brief asked for Angular core and CLI first, coupled libraries after. Accept D3? | On an rsync copy: `ng update @angular/core@20 @angular/cli@20` alone, and paste whether npm resolves without `--force`. Slice 1's plan does this. | If it resolves alone: D3 can be undone and slices 1–3 shrink. If not (expected, §3.2): D3 stands or the intermediate deploys run on a forced tree. | Slice 1 scope |
+| OD2 | The August assessment concluded "tests must come first" (staging, a CI canary, specs for map / schedules / refresh dialog, an `ErrorHandler`). This design proceeds without them and relies on K6 and a soak. Accept, or put a slice 0 in front? | Engineer's judgment; assessment §8 and §0.1.5 are the evidence. The soak length in D15 is part of the same answer. | Slice 0 would add roughly the assessment's WS-0 (28–56 h, its estimate). Without it, a regression on an untested route is found by staff. | Nothing technically; the risk posture of every slice |
+| OD3 | Which Node does the Mac that runs `npm run deploy:prod` have? | `node -v` on the Mac. | Below 22.22.3: upgrade it before slice 3. The container is fine (22.23.5). | Slice 3 deploy |
+| OD4 | Run the control-flow migration (`ng generate @angular/core:control-flow`) as a slice of this upgrade? | No removal version is published; lint will ask for it from angular-eslint 21 on (D9 turns the rule off). | Yes: one more slice after 3, about 1,136 template edits by codemod, reviewed with `strictTemplates` (OD5). No: non-goal 1 stands and the rule stays off. | Nothing |
+| OD5 | Angular 22 makes `strictTemplates` default to true and this repo sets no `angularCompilerOptions`. Keep the old behaviour explicitly, or take strict templates in slice 3? | Slice 3's plan runs the v22 migration on an rsync copy and reports (a) whether it writes `strictTemplates: false`, (b) the error count with it on. | A small count: fix in slice 3. A large one: write `false` explicitly in slice 3 and open a follow-up. | Slice 3 scope |
+| OD6 | Replace `@angular-devkit/build-angular` with `@angular/build` (`ng update @angular/cli --name use-application-builder`)? v22's guide says to move application builds to `@angular/build`; the app already uses the `application` builder through the old package. | Slice 3's plan runs the migration on the copy and diffs `angular.json`, the lock size and `dist/`. | Yes: the webpack tree leaves `node_modules`, and Trap 8's `@types/node` ERESOLVE chain may go with it. Must keep the flat `dist/` (K3). No: stays on a deprecated package that still publishes 22.3.0. | Nothing; proposed for slice 3 if the diff is clean |
+| OD7 | Tailwind 4 (slice 7) inside this upgrade, or held at 3.4.19 as a separate project? | Engineer's judgment. `npx @tailwindcss/upgrade` on a copy gives the diff size. | Held: `tailwindcss` joins §5 as held back by choice, D14's pinning moves to slice 8. | Slice 7 |
+| OD8 | Uppy 6 (slice 9) rewrites `@uppy/aws-s3` usage. Do it, or hold Uppy at 4.x? | Slice 9's plan reads `floor-plan-uploader.service.ts` against the Uppy 6 migration guide and the insgt-api endpoint it calls. | Hold: H4 becomes permanent for now and three Uppy packages stay at 4.x on a line that last published 2025-08. | Slice 9 |
+| OD9 | The platform `CLAUDE.md` says insgt-ops "is on 19 and is not being upgraded right now", and the `insgt-ops-angular-developer` skill is written for Angular 19. When do they change? | Engineer's call; proposed: both are edited at slice 3's write-back, and `insgt-ops/CLAUDE.md`'s version line at every Angular slice. | Until then a session reading `CLAUDE.md` is told not to do what this document plans. | Nothing |
+
+### 7.3 The questions v2 added
+
+Kept for the record; the answers are in §7.1.
+
+| # | Question | How to answer | Implies | Blocks |
+| :-- | :-- | :-- | :-- | :-- |
+| OD10 | Which error tracker does slice 0 report to? | Engineer's call. Proposed: Honeybadger, which `insgt-api` adopted ahead of the Rails upgrade (`UNVERIFIED` in this document; slice 0's plan confirms it from the `insgt-api` Gemfile). | The same tracker in both repos gives one place to read a soak. Another tracker makes slice 0 larger; a hand-rolled reporting endpoint in `insgt-api` would make it cross-repo, which is a STOP. | Slice 0 |
+| OD11 | D17 puts the builder package move in slice 3, the heaviest slice. Move it to slice 2 instead? | Slice 2's plan runs `use-application-builder` on an rsync copy at Angular 21 and diffs `angular.json`, the lock and `dist/`. `UNVERIFIED` that the migration is offered at 21. | Slice 2: a `dist/` or service-worker regression is not confounded with slice 3's change-detection and TypeScript 6 changes. Slice 3: as answered under OD6. | Nothing; slice 3 unless changed |
+| OD12 | Adopt K8, the seven-day release-age rule? | Engineer's judgment. | Yes: a target in §4 may be too young on the day its slice starts, and the slice takes the previous patch and records it. No: K8 is deleted and D1's clause stands as written. | Nothing; applies from slice 0 if adopted |
+
+---
+
+## 8. Sources and their limits
+
+- **Registry:** `npm view` for all 74 direct dependencies plus candidates, 2026-12-01 19:01 UTC. `npm outdated --long` and `ng update` output were captured the same hour.
+- **Read in full:** angular.dev/reference/versions, angular.dev/reference/releases, angular.dev/tools/cli/build-system-migration, angular.dev/reference/migrations/control-flow, the NgRx v20/v21/v22 migration guides, angular-fontawesome's CHANGELOG, eslint.org's v10 migration guide and version-support page, the angular-calendar CHANGELOG, tailwindcss.com/docs/upgrade-guide, vitest.dev/guide/migration.
+- **Read only as a paraphrase or in part:** Angular's update-guide data for v20–v22 (§3.4), the TypeScript 6.0 and 7.0 announcements, the Cypress 16.0.0 changelog entry, the Uppy migration guide's 6.x section, angular-eslint's CHANGELOG (headings and entry titles).
+- **Not read — `UNVERIFIED`, pinned by the slice that needs them:** ng-select's changelog for majors 15–24 (slice 1, 2, 3); jsdom 28–31 (slice 6); ng2-charts 7–11 and zone.js 0.16 (slice 4); ng2-file-upload 9–12 and angularx-qrcode 20–22 beyond their peer bumps (slices 1–3); uuid 9–14 and Uppy 5.0 (slice 9); dotenv 17–18 (slice 6); whether `@angular-eslint/builder` 22 needs anything beyond a flat config file (slice 5).
+- **Not run:** any install, any `ng update` other than the listing, any migration. Every statement about what a schematic will do is from documentation.
+- **v2 (2026-12-01):** revised from the engineer's answers on a copy of v1. No file of either repo was read and no command was run for it; the August assessment was not re-read. The two security sources (§1.1, K8) were read as search-result excerpts only.
+- **v3 (2026-12-01):** the same basis as v2: the engineer's answers to OD10–OD12, no repo access, no command run. The `--before` behaviour K8 names is from memory of npm's documentation, not from a run.
+- **v4 (2026-12-02):** slice 0's runs in insgt-ops, recorded in `docs/plans/dependency-upgrade-slice-0.md`, its review record and `dependency-upgrade-codebase-notes.md`. K8's `--before` refusal was run: `npm install <pkg>@<version> --before=<date>` exits 1 with `ETARGET` for a too-young version.
+
+---
+
+## 9. Change log
+
+| Version | Date | Change |
+| :-- | :-- | :-- |
+| 1 | 2026-12-01 | First version. Baseline at `9e98c73e`; targets from the registry as of this date; nine slices; OD1–OD9 open. |
+| 2 | 2026-12-01 | OD1–OD9 answered (§7.1). Slice 0 added in front (D16, §6.3), and the lockfile repair moved into it from slice 1. Control-flow migration added as slice 10 (D18); non-goal 1 withdrawn. Builder package move made unconditional in slice 3 (D17). Host Node recorded (D19). Instruction changes brought forward (D20). K1's lint wording corrected; K6 narrowed; K7 added; K8 proposed. OD10–OD12 opened. |
+| 3 | 2026-12-01 | OD10–OD12 answered (§7.1): Honeybadger is the tracker (D16); the builder package move goes to slice 2 (D17, §6.1 rows 2 and 3); K8 adopted with the engineer's override. Slice 0 prompt written. No decision open. |
+| 4 | 2026-12-02 | Slice 0 implemented and reviewed. §2.1's lock diagnosis completed (`npm ci` refused the lock; 38 entries missing). §2.4 item 5 resolved. K1 floors and K3's size recorded; K3 gains the no-inline-script check. K7 rewritten: no refresh dialog exists, the rehearsal is `scripts/rehearse-update.mjs` with a reload case and an open-tab case. D16 records the package, the import path, `factory()` and the two listeners. §6.3 records what a notice carries after review. |

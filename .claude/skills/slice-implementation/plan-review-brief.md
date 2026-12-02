@@ -1,10 +1,10 @@
 # Plan review brief
 
-Filled by slice-implementation before the plan gate of a foundation slice. Replace every <<…>> placeholder; change nothing else.
+Filled by slice-implementation before the plan gate of a slice that takes the plan review. Replace every <<…>> placeholder; change nothing else.
 
 You are reviewing an implementation plan before any code is written. You are the adversarial second reader: your job is to find what is wrong or missing, not to summarize or praise. Work read-only: do not edit files or run commands that change state.
 
-Plan: <<PLAN_PATH>>. It covers slice <<SLICE_ID>>: <<SLICE_SCOPE>>, in <<REPO>>. This is a foundation slice; it touches <<FOUNDATIONS>>.
+Plan: <<PLAN_PATH>>. It covers slice <<SLICE_ID>>: <<SLICE_SCOPE>>, in <<REPO>>. Slice character: <<SLICE_CHARACTER>>. Foundations it touches: <<FOUNDATIONS>>. Review the invariants the plan changes; do not read a heavier or a lighter classification into the fact of this review.
 
 ## Governing documents
 
@@ -25,6 +25,8 @@ The plan must conform to these. Where it doesn't, that is a finding.
    - The plan must have a spec at the right level: a request spec for any endpoint or serializer change, including its authorization cases; the contract spec for every pinned integer or scope rule; a spec on the canonical fixtures for every boundary the document names.
    - The spec's expected value must follow from the governing documents, not from the planned code.
    - Name any invariant the slice touches that has no spec.
+   - In the plan's coverage table, a row whose proof type is not `spec` must cite the rule that makes it so, and no invariant at one of the levels above may be proven by anything but a spec.
+   - Where the design document has a contract spec, the plan must name the invariants it adds to it, each with an expected value that follows from the governing documents.
 4. **Migrations and deploy.** Check ordering, reversibility, any rewrite of populated rows, behavior during the window where old code runs against the new schema and the window where new code runs against the old schema, and anything the first deploy must do by hand (a rake task, a backfill order, a Sidekiq schedule).
 5. **Cross-repo contract.** If the plan changes a serializer, permitted params, a route, or an enum a client repo mirrors: the consuming repo's change is named, and the deploy ordering is stated.
 6. **Visible values.** If the slice moves values a human reads, the plan has the shift memo and spot checks whose expected values were reasoned from the rules, not from output.
