@@ -109,6 +109,6 @@ Starts at the first production hour the handler is live, and only once post-depl
 - **Post-deploy checks:**
   - 1 — `ngsw.json` is `no-cache`;
   - 2 — production's `index.html` names this build's `main`, and the key is in the served chunk (`1`, `1`);
-  - 3 — exactly one notice at 17:52 UTC: Honeybadger fault **135960390**, class `Error`, message `insgt-ops deploy check 2026-12-0X`, URL `https://ops.insightphotos.net/#/scheduler` with no query string, environment `production`, client 6.17.4, one `polyfills-BUUDEW7V.js` frame. The revision and the absence of a referrer, cookie, params, session and breadcrumbs on the fault's Environment and Context tabs are *pending the engineer's look*;
+  - 3 — exactly one notice at 17:52 UTC: Honeybadger fault **135960390**, class `Error`, message `insgt-ops deploy check 2026-12-0X`, URL `https://ops.insightphotos.net/#/scheduler` with no query string, environment `production`, client 6.17.4, one `polyfills-BUUDEW7V.js` frame. On its Environment tab: CGI data holds `HTTP_USER_AGENT` only (no `HTTP_REFERER`, no `HTTP_COOKIE`); `revision` 9.70.0, `environment_name` production, `project_root` `https://ops.insightphotos.net`, `time` 17:52:43 GMT. Params, session, context and breadcrumbs were not looked at on the fault; the production rehearsal (B11) showed them empty;
   - 4 — *pending*: the update log's last entry against `/ngsw/state`'s latest manifest hash.
 - **Fault 135960390 is the deliberate deploy check, not a baseline error class.** Resolve or tag it, and leave it out of the D15 comparison.
