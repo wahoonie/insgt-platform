@@ -36,3 +36,4 @@ docs/**/.DS_Store
 # Already covered by the leading *, stated explicitly so a future ! line
 # cannot expose them. Last matching pattern wins, so this stays last.
 /repomix-out/
+.DS_Store

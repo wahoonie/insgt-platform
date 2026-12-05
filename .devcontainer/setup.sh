@@ -39,7 +39,7 @@ for dir in /workspace/apps/insgt-*/; do
   if [ -f "$dir/package.json" ] && [ ! -f "$dir/Gemfile" ]; then
     echo "  → $(basename $dir)"
     cd "$dir"
-    npm install --legacy-peer-deps
+    npm ci || { echo "  ⚠ $(basename "$dir"): npm ci refused the lockfile; installing without it, lockfile left alone"; npm install --legacy-peer-deps --no-save; }
   fi
 done
 
@@ -47,7 +47,7 @@ for dir in /workspace/functions/insgt-*/; do
   if [ -f "$dir/package.json" ]; then
     echo "  → $(basename $dir)"
     cd "$dir"
-    npm install --legacy-peer-deps
+    npm ci || { echo "  ⚠ $(basename "$dir"): npm ci refused the lockfile; installing without it, lockfile left alone"; npm install --legacy-peer-deps --no-save; }
   fi
 done
 
