@@ -4,6 +4,7 @@
 **Document:** `docs/architecture/dependency-upgrade.md` v4 (platform `main` @ `d79b859`), attacked against insgt-ops `main` @ `a0aee685`
 **Skill:** `architecture-planning` Phase 4
 **Result:** 25 findings, graded by the reviewer: 11 `blocks-slice-1`, 5 `later-slice`, 9 `minor`. Each was checked against the registry or the repo before it got a disposition. v5 fixes 16. Eight become open decisions, OD13–OD20 (design §7.4). One, finding 22, is proposed for acceptance with no change. The document becomes a contract once the engineer answers OD13–OD20 and accepts finding 22 in writing (`architecture-planning` Phase 4).
+**Answered:** 2026-12-05, by the engineer in writing. OD13–OD20 were accepted with additions, and finding 22 was accepted and pinned by K3. The answers are folded into the design as v7 (§7.5). OD17 (e), the Honeybadger plan's retention and quota, stays open to the engineer.
 
 ## Run configuration
 
