@@ -8,7 +8,7 @@ The `file:line` map and the recorded numbers for `docs/architecture/dependency-u
 
 | Check | Command | Recorded |
 | :-- | :-- | :-- |
-| Lint | `npm run lint` | exit 0, **0 findings** ("All files pass linting"). It examines **941 `.ts` and 242 `.html`**, every file under `src`. Counted with `DEBUG=eslint:cli-engine npx ng lint` (the `Lint <file>` lines); `ng lint --format json` cannot count, because `@angular-eslint/builder` 19.8.1 drops clean files before formatting (`lint.impl.js:85–99`) |
+| Lint | `npm run lint` | exit 0, **0 findings** ("All files pass linting"). It examines **945 `.ts` and 242 `.html`**, every file under `src` (*slice 1:* not 941, which was counted before this slice's four new files; `git ls-tree` gives 945 from `77545e48` on). Counted with `DEBUG=eslint:cli-engine npx ng lint` (the `Lint <file>` lines); `ng lint --format json` cannot count, because `@angular-eslint/builder` 19.8.1 drops clean files before formatting (`lint.impl.js:85–99`) |
 | Lint can fail | one planted `@angular-eslint/no-input-rename` and one planted `@angular-eslint/template/no-negated-async`, on an rsync copy | exit 1, both named |
 | Unit | `npm run test` | 44 files, **654 tests**, exit 0 |
 | Production build | `npm run build:prod` | exit 0; **initial total 2.69 MB raw**, 581.9 kB transfer, against `maximumError` 5 MB (`angular.json:80`); **10 warnings**: the three budget warnings of §2.2 and seven `is not ESM` warnings, the seventh being `@honeybadger-io/js/dist/browser/honeybadger` (recorded, not allow-listed) |
@@ -17,6 +17,39 @@ The `file:line` map and the recorded numbers for `docs/architecture/dependency-u
 | K3 | `ls dist` | `index.html`, `ngsw.json`, `ngsw-worker.js`, `manifest.webmanifest` at the root; no `dist/browser/`; `dist/index.html` has no inline `<script>` (three `src=` scripts) |
 
 2.69 MB replaces 2.63 MB as the number K3 reports against.
+
+## Baselines slice 2 reproduces (slice 1, insgt-ops `77979767`, 2026-12-07)
+
+Angular 20.3.35. Counted the same way as slice 0's.
+
+| Check | Command | Recorded |
+| :-- | :-- | :-- |
+| Lint | `npm run lint` | exit 0, **0 findings**, **945 `.ts`, 242 `.html`**. `prefer-inject` is `"off"` (`.eslintrc.json:45–48`, design §1.3); with it on, **839 findings, all that rule**: a record, not a baseline |
+| Lint can fail | the planted pair, on an rsync copy | exit 1, both named |
+| Unit | `npm run test` | 44 files, **654 tests**, exit 0 |
+| Production build | `npm run build:prod` | exit 0; **initial total 2.74 MB raw**, 591.91 kB transfer; **10 warnings**, the same three budget warnings and seven `is not ESM` warnings as slice 0 |
+| Cypress | `xvfb-run -a npm run test:e2e` against `bin/dev api ops`, restarted on the tree | exit 1: 67 specs, **496 tests, 495 passing**. The failure, `floorplan-list.cy.ts:147`, is a race that predates the upgrade (*Found, not fixed (slice 1)*); every other spec passes |
+| K2 | `npm ls --all`; `npm ci` on an rsync copy | both exit 0, no `invalid` or `missing`; the lock (`3eb09367…`) is byte-identical after `npm ci` |
+| K3 | `ls dist`, and the unhashed-file `find` with `-regextype posix-basic` (design K3, v8) | the four control files at the root; no `dist/browser/`; no inline `<script>`; one inline handler, `onload="this.media='all'"`; 9 unhashed files, the 4 `CONTROL` and 5 `UNHASHED` of `scripts/deploy.sh` |
+| K7 | `node scripts/rehearse-update.mjs --from a0aee685`; `… error-report` | 3 passing: reload 33 s, open tab 302 s, reverse 302 s; `build a: a0aee685…`; error report 8 of 8 |
+| K8 | the dated list against `a0aee685`'s lock | 523 entries added or changed, none published after 2026-11-29; the newest is `baseline-browser-mapping` 2.11.41, 2026-11-29T21:40Z |
+
+2.74 MB replaces 2.69 MB as the number K3 reports against.
+
+## What slice 1 changed in insgt-ops (lines at `77979767`)
+
+| Where | What | Commit |
+| :-- | :-- | :-- |
+| `tsconfig.json:11` | `moduleResolution: bundler`, set by the CLI's `update-module-resolution` migration | `3e69519e` |
+| `tsconfig.json:24–30` | `paths` maps `chart.js/dist/types/utils` for ng2-charts 6's typings; slice 4 revisits it | `ce72d903` |
+| `.eslintrc.json:45–48` | `prefer-inject` off, with a comment citing design §1.3 | `98e56ac2` |
+| `angular.json:133–156` | eight `@schematics/angular:*` generation defaults, the CLI migration's; kept as written | `3e69519e` |
+| `src/app/core/services/app-update.service.ts:1–3` | `DOCUMENT` from `@angular/core`, a blank line left at `:3`, by the migration | `3e69519e` |
+| `src/styles.css:23–27` | `:root { --fa-width: auto }` with its comment (design §1.3) | `92edcc2a` |
+| `src/app/features/photos/components/tag-photo/tag-photo-dialog.html:75` | `[fixedPlaceholder]="false"`; proven at `cypress/e2e/orders/tag-photo.cy.ts:25–26` | `db228975` |
+| `src/app/accounts/users/account/user-account-list.ts:40,169` | `faPen`, which `user-account-list.html:50` binds | `beda84aa` |
+| `package.json` `overrides` | `@types/node`, and `@angular/build` → `vitest: "4.1.10"`; the `vite` pin and the `ng2-file-upload` entry are gone (`CLAUDE.md` Trap 8) | `3e69519e`, `4c4de39b` |
+| `CLAUDE.md` Architecture and Trap 8; `DEPLOY.md:35` | Angular 20.3.35; the vitest entry; the `application` builder's flat output | `cec9920a` |
 
 ## The lockfile (slice 0)
 
@@ -94,8 +127,33 @@ What the rehearsal needs from Cypress, each learned from a failed run:
 
 - `modifyObstructiveCode: false`. Otherwise Cypress rewrites JavaScript responses and the worker's hash check fails.
 - A fresh origin per test, keyed by the test's title (`cypress.rehearsal.config.ts`, `openOrigin`). With no `baseUrl`, a first visit to a new origin makes Cypress re-run the test at that origin; a new port on every run loops until the renderer crashes.
-- Waiting for `/ngsw/state` to show `Driver state: NORMAL` and an empty task queue before the swap. "Controlling the page" comes while the worker is still caching A; swapping then fails A's install half-way and leaves the worker believing the tab already runs B. **The spec parses the worker's debug text: if a later Angular changes that format, it fails with "the worker never settled on build A", not silently.**
+- Waiting for `/ngsw/state` to show `Driver state: NORMAL` and an empty task queue before the swap. "Controlling the page" comes while the worker is still caching A; swapping then fails A's install half-way and leaves the worker believing the tab already runs B. **The spec parses the worker's debug text: if a later Angular changes that format, it fails with "the worker never settled" ("… on build A" before slice 1), not silently.**
 - Chromium sends a POST again when its connection is reset before any response, so a dropped request reaches the proxy twice with the same body.
+
+### Slice 1: `--from` and the reverse case (`f1e0f168`; lines at `77979767`)
+
+- **`--from <commit>`** is parsed at `scripts/rehearse-update.mjs:131`. It is refused outside the update rehearsal, and resolved to a full SHA before anything is built (`:263–266`, `resolveCommit` at `:162`).
+  - `buildFromCommit` (`:178`) exports the commit with `git archive` into `<work>/from-<sha>/`. It copies the repo's `.npmrc` in when the export has none: the file is gitignored, and the Font Awesome registry needs it. Then it runs `npm ci` and `npm run build:prod` there, from that commit's own lock, and copies its `dist/` to `<work>/a`. `build()` takes this path for the tree's variant (`:201–205`), and `--patch` never applies to it. The log prints `build a: <sha>`.
+  - `--skip-build` reuses `<work>/a` and `<work>/b` as they are, whatever built them (slice 1 review, finding 1; design K7, v8).
+- **The reverse case** (`cypress/rehearsal/service-worker-update.cy.ts:141`) opens on B (`openOnBuild`, `:73`), marks the window (`OPENING_PAGE`, `:37`), and sends the open-tab case's one request. Then it swaps the files to A and waits (`expectBuildA`, `:107`) for a page without the mark, a `reloading` entry with `trigger: 'idle'`, and no B marker. Its tab runs B's `AppUpdateService`, which neither forward case exercises. No case checks that the app boots after the swap (slice 1 review, finding 2).
+- **Results at `77979767`**, with A built from `a0aee685` (production's Angular 19 build) and B from the tree: 3 passing: reload 33 s, open tab 302 s, reverse 302 s; `build a: a0aee685…`. The error report: 8 of 8.
+- **Red, at `f1e0f168` on Angular 19:** `--alias b=a` turns the forward cases red (no `reloading` entry), and `--alias a=b` the reverse case (no page loaded within 7 min).
+- **The worker at 20.3.35.** `handleFetch`'s `assignVersion` call is at `ngsw-worker.js:1841`, `assignVersion` at `:1938–1991`, `notifyClientsAboutVersionDetected` at `:2192–2205`, `notifyClientsAboutVersionReady` at `:2206–2225`, and `debugState` at `:2232`. The debug text is unchanged from 19.2.19 (slice 1 plan, F17). The spec's comment (`service-worker-update.cy.ts:128`) still cites 19.2.19's `:1825–1855`. The open-tab and reverse cases pass on 20's worker; the mapping rule above was not re-read at 20.3.35.
+
+## Icons under angular-fontawesome 3 (slice 1)
+
+- **A missing icon throws on every change detection.** `fa-icon` renders through `renderedIconHTML`, a `computed` (`node_modules/@fortawesome/angular-fontawesome/fesm2022/angular-fontawesome.mjs:293`, 3.0.0). An undefined icon throws inside it (`faWarnIfIconSpecMissing`, `:93`), and so does a name the library lacks (`findIconDefinition`, `:329`). The `computed` caches the error and rethrows it on every read, so the rest of the view stops updating. 1.0 threw once, in `ngOnChanges`. The undefined `faPen` behind `user-account-list.html:50` (from `b0522e77`, 2026-08-24, to slice 1's `beda84aa`) emptied the teams table this way.
+- **The library** is what `src/app/core/icons/icon.module.ts` registers: 312 names and aliases at `77979767`.
+- **Where a name comes from**, each checked at `77979767` (slice 1 review; paths under `src/app/`):
+  - literal arrays in templates, and the seven literal names inside template ternaries;
+  - 21 literal arrays in `.ts` files;
+  - `app-menu-button`: `icon` and `iconPrefix`, `fasr` by default (`shared/ui/buttons/menu-button.component.ts:12–20`); 22 uses, all static names;
+  - `app-fab-button`: `setIcon()` (`fab-button.component.ts:129`) maps every `ButtonIcon` (`shared/models/button.model.ts:3`); 5 uses;
+  - `app-copy`: `copy` by default, hidden by `"false"` (`shared/copy/copy.component.html:3,12`); 33 uses;
+  - `processing/dashboard/daily-tasks-filter-bar.ts:34–50`: one option has no icon, and the template guards it (`.html:14`);
+  - names from API data, each inside an `*ngIf` or `@if` on the value: `features/order-types/pages/order-types-list/order-types-list.html:55,124`, `services/dashboard/service-dashboard.page.html:22,80`, `scheduler/calendar/scheduler-calendar.component.html:323` (`@if` at `:320`). The forms offer only `orderIcons` (`shared/models/order.model.ts:446`, 29 names) at `order-types/form/order-type-form.component.html:75` and `services/form/service-form.component.html:58`;
+  - the values stored in the dev database (a production restore) on 2026-12-07: `order_types.icon` 20 distinct names and 17 nulls, `services.icon` 19 names and 12 nulls. All are registered.
+- **Width.** Font Awesome 7's `.svg-inline--fa` and `.fa-layers` read `--fa-width` (default 1.25em). `src/styles.css:23–27` sets `auto` on `:root`. `.fa-fw` sets 1.25em, stack items 1.25em and 2.5em, and `.fa-stack` is a fixed 2.5em. `src` has 6 `[fixedWidth]` and no `fa-layers`.
 
 ## The four smoke surfaces (slice 0)
 
@@ -112,6 +170,13 @@ Each was broken on purpose and went red: the week view's `[events]` binding, `ng
 
 - **The schedules screen stays loading after a failed request.** `ReadCollectionError` goes through `readResource` (`schedule.reducers.ts:64–67`), which sets a loading flag to `true` (`reducer.service.ts:34`). B15 asserts only that the page stays up and shows no schedule. Found by review round 1.
 - **`OrderPhotoNewComponent` is declared and rendered nowhere** (`order-edit.module.ts:24,105`; no template uses `app-order-photo-new`). The live order-photo upload is `app-photo-s3-upload`.
+
+## Found, not fixed (slice 1)
+
+- **`[spin]="true"` on four `fa-icon`s does nothing** (`src/app/features/listings/components/listing-description/listing-description.html:32,133`, `src/app/shared/orders/order-status.component.html:2,7`). Neither angular-fontawesome 1.0 nor 3.0 has a `spin` input; `animation="spin"` is the input. Production's "Importing" cog and the listing description's sync icon have not spun since at least `a0aee685`. The build does not report the binding, because basic template type-checking skips embedded views. Found by slice 1's review.
+- **`DEPLOY.md`'s unhashed-file `find` lists every file under GNU find 4.10**, whose default emacs regex has no `\{8\}` (182 files at slice 1). The Mac's BSD find, the shell's bfs and `-regextype posix-basic` give the nine. Design K3, v8.
+- **Two rehearsal gaps** go to slice 2's plan (design K7, v8): `--from` with `--skip-build`, and no check that the app boots after the swap.
+- **`cypress/e2e/floorplan-list/floorplan-list.cy.ts` races the order page's layout.** Within about a second of opening the order, content above the floor-plan card grows by 227 px and pushes the card to 886–974 px, below the 720 px viewport of the page's `overflow-y: auto` container. Cypress counts an element outside a scrolling ancestor's bounds as hidden, so each `should('be.visible')` on the card (`:81`, `:134`, `:147`) passes only if it runs before the shift. Run alone, the spec failed in 4 of 8 runs on Angular 20 and 4 of 8 on an Angular 19 dev server from `a0aee685`, with the same settled layout on both. It is not an upgrade regression. Slice 1's full run lost the race once (`:147`); earlier full runs won it. Found by slice 1's final checks.
 
 ## The baseline window (slice 0)
 
@@ -138,3 +203,4 @@ Starts at the first production hour the handler is live, and only once post-depl
   - The account is on the Team plan: 50,000 errors a month across all projects. 180 were reported in the past month, and 0% of December's quota is used.
   - The subscription page does not show retention; Team is listed at 90 days. So a fault from the window's first day, 2026-12-02, may leave Honeybadger in early March 2027.
   - This list therefore stays the durable record of the baseline.
+- **At slice 1's handoff, 2026-12-07.** The session cannot read Honeybadger, so the list stands as the engineer left it the same day: no fault in the window except the deploy check 135960390. The engineer checks it again before deploying slice 1 (the handoff), and the faults seen up to that deploy are the Angular 19 baseline.
