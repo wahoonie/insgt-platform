@@ -3,7 +3,7 @@
 **Repo:** `insgt-ops`. Platform repo for this plan, the review record, the design-document amendment, the codebase notes and the `CLAUDE.md:29` cell.
 **Contract:** `docs/architecture/dependency-upgrade.md` v7 — §1.3, §2, §3.1–§3.4, §4 D1–D5, D8, D15, D16, D19–D22, §6.0, §6.1 row 1, §6.2, §7.1 OD1 and OD12, §7.5; and `dependency-upgrade-codebase-notes.md`. Prompt: `docs/plans/dependency-upgrade-slice-1-prompt.md`.
 **Skill:** `slice-implementation`. Also `git-commit-messages`, `predeploy-review-angular`, `angular-core`, `insgt-ops-angular-developer`, `angular-unit-testing`.
-**Status:** Plan written 2026-12-07, awaiting the plan gate. Uncommitted.
+**Status:** Approved at the plan gate, 2026-12-07 (sha256 `b3e7b4be…6c72b`), and committed as approved. The engineer's answers, and the plan changes they make, are under *Answered at the plan gate*. The `ng update` command and its lock check are under *The `ng update` command, as it will be run*.
 **Survey date:** 2026-12-07, against insgt-ops `main` `a0aee685` (tree clean before and after the survey; `package-lock.json` sha256 `12cbdc1b847d75f0…`) and the platform repo on `main` `ff1380f`, clean.
 **Slice character:** *Visible or computed values* (the prompt's selection). Every screen renders through the upgraded framework; no foundation in the skill's first row changes. Gates: after plan and after verification. No plan review (not a foundation slice; the design document behind it was reviewed in its Phase 4 pass).
 
@@ -179,10 +179,10 @@ Gap 3's last bullet asks for the releases between §4's version and the one take
 - **D-c — Schematic edits kept as written**, including the blank line `document-core` leaves at `app-update.service.ts:3` and the eight `angular.json` generation defaults (F14).
 - **D-d — `prefer-inject`'s comment** cites §1.3 and the inject migration (`ng generate @angular/core:inject`) as the follow-up. With the rule on, the count is 839 (F12); the real run re-reports it at HEAD.
 - **D-e — Watch items for K6 and D15 item 2:**
-  - icons app-wide (Font Awesome 7's fixed width: `menu-button.component.html:7`, `new-headshot.dialog.html`);
+  - icons app-wide: G1 restores Font Awesome 6's natural width, so they should match Angular 19. The `[fixedWidth]` icons (`menu-button.component.html:7`, `new-headshot.dialog.html`) and the `<fa-stack>` icons (`order-status.component.html`) stay as they were;
   - map markers (`scheduler-map.pipe.ts`, `icon()`);
   - QR codes (order summary, scheduler order, disclosure-gallery QR dialog, virtual-tour config);
-  - the tag-photo dialog's ng-select (`fixedPlaceholder`);
+  - the tag-photo dialog's ng-select (`fixedPlaceholder`, restored by G2);
   - file upload;
   - one Material dialog and the date picker (Cypress covers both).
 - **D-f — The dev server for Cypress.** `bin/dev api ops` (pid 4006) is the engineer's, started before this session on Angular 19's `node_modules`. After the install it must be restarted before K1's Cypress run. **Q5.**
@@ -192,14 +192,16 @@ Gap 3's last bullet asks for the releases between §4's version and the one take
 | # | Unit | Approach |
 | :-- | :-- | :-- |
 | 1 | `--from` + reverse case | Script and spec edits as Gap 9; proven at that commit on Angular 19. |
-| 2 | Angular 20 | Edit `overrides` (D5 out, D21 in), then the one `ng update` (F5) with `npm_config_before`. `git status` after it; lock root `version` 9.69.0 → 9.70.0 lands here. |
-| 3 | `moduleResolution` | Per Q2: `node` (recommended) or `skipLibCheck`. |
+| 2 | Angular 20 | Edit `overrides` (D5 out, D21 in), then the one `ng update` (F5), as written under *The `ng update` command, as it will be run*. Compare the lock with trial 9's, then `git status`. |
+| 3 | `moduleResolution` | Q2: keep `bundler`, and map `chart.js/dist/types/utils` to `node_modules/chart.js/dist/types/utils.d.ts` in `tsconfig.json`'s `paths`, with a comment naming ng2-charts 6 and slice 4. On trial 9's copy, lint, unit and build passed with it (`trial-10-paths-*.log`). The trial had no comment, so the build at this commit is the first proof that the comment parses. |
 | 4 | `prefer-inject` | One rule line and its comment in `.eslintrc.json`. |
 | 5 | Font Awesome core | `npm install @fortawesome/fontawesome-svg-core@7.3.1 --before=…`. |
-| 6 | D4 | Delete the `ng2-file-upload` entry; `npm install --before=…`. |
-| 7 | Docs | `CLAUDE.md` Architecture line, Trap 8, its review-trigger comment; `DEPLOY.md:35`. |
+| 6 | Font Awesome width (G1) | `:root { --fa-width: auto; }` in `src/styles.css`, with a comment, reported before it is committed. |
+| 7 | ng-select placeholder (G2) | Red: an assertion in `cypress/e2e/orders/tag-photo.cy.ts` that `.ng-placeholder` is absent once a tag is chosen. Green: `[fixedPlaceholder]="false"` in `tag-photo-dialog.html`. |
+| 8 | D4 | Delete the `ng2-file-upload` entry; `npm install --before=…`. |
+| 9 | Docs | `CLAUDE.md` Architecture line, Trap 8, its review-trigger comment; `DEPLOY.md:35`. |
 
-After each of 2–6: `git status --short package-lock.json`, `npm ls --all`, lint, unit, build (from commit 3 on). Cypress, K3, K7 and K8 at the end, on the final HEAD.
+After each of commits 2–8, run `git status --short package-lock.json`, `npm ls --all`, lint and unit, and the build from commit 3 on. `bin/dev api ops` is restarted after commit 2's install (Q5). Before commit 7, the tag-photo spec runs against the restarted dev server. Cypress, K3, K7 and K8 run at the end, on the final HEAD.
 
 ### Spec plan — boundary cases by name
 
@@ -215,12 +217,12 @@ There is no state-layer change, so no Vitest spec is added. The one spec change 
 
 ### Coverage table
 
-The prompt has 8 Scope items and 8 Acceptance lines, and the spec plan names 7 boundary cases: 23 items, each with a row. S8, A3 and A4 are split by sub-item, and B1–B7 share three rows by proof, so the table has 28 rows.
+The prompt has 8 Scope items and 8 Acceptance lines, the spec plan names 7 boundary cases, and the engineer added two items at the plan gate (G1, G2): 25 items, each with a row. S8, A3 and A4 are split by sub-item, and B1–B7 share three rows by proof, so the table has 30 rows.
 
 | Row | Requirement | Proof type | Proof |
 | :-- | :-- | :-- | :-- |
 | S1 | `--from` and the reverse case, proven on 19 first | spec | `cypress/rehearsal/service-worker-update.cy.ts` "…back to the production build…" (new) and the two existing tests, run via `--from a0aee685` at commit 1; B4/B5 red |
-| S2 | `ng update` core, CLI, Material at the frozen versions | check | `npm ls @angular/core @angular/cli @angular/material @angular/cdk @angular/google-maps @angular/material-moment-adapter` (rule: the build and K2 are checks) |
+| S2 | `ng update` core, CLI, Material at the frozen versions | check | the lock's sha256 after the command equals trial 9's (*The `ng update` command*); `npm ls @angular/core @angular/cli @angular/material @angular/cdk @angular/google-maps @angular/material-moment-adapter` (rule: the build and K2 are checks) |
 | S3 | TypeScript 5.9.3 in `~5.9.3` | check | `npm ls typescript`; `package.json` `"~5.9.3"` |
 | S4 | D3 column 1, D8 | check | `npm ls` of the 6 NgRx, ng-select, both Font Awesome packages, ng2-file-upload, angularx-qrcode, 5 angular-eslint |
 | S5 | `overrides` as D4/D5/D21 | check | `node -p` of `overrides` → `{"@types/node":"^12.11.1","@angular/build":{"vitest":"4.1.10"}}`; K4 (A5) |
@@ -247,6 +249,8 @@ The prompt has 8 Scope items and 8 Acceptance lines, and the spec plan names 7 b
 | B1–B3 | as named | spec | the rehearsal spec, run with `--from a0aee685` |
 | B4–B5 | deliberate breaks | spec | the same spec with `--alias`, red output pasted |
 | B6–B7 | `--from` failure mode and containment | check | the script's exit 2; `git status --porcelain` and the lint file count after a run |
+| G1 | Font Awesome 7 icons keep 6.x's natural width; `[fixedWidth]` and stacked icons keep theirs | check | the built `styles-*.css` carries `--fa-width:auto` on `:root`. The installed core's `styles.css` still sizes `.svg-inline--fa` by `var(--fa-width, 1.25em)` and sets `--fa-width: 1.25em` on `.fa-fw`, and the stack sizes set their own. The rule: the build is a check. How the icons look is A8 (K6). |
+| G2 | The tag-photo select renders no placeholder once a tag is chosen, as on ng-select 14 | spec | `cypress/e2e/orders/tag-photo.cy.ts` "should open tag photo dialog and manage tags", one assertion added: no `.ng-placeholder` in the select after the tag is added. Red before the attribute, and red again with it removed. |
 
 ### K5 — the v20 guide steps, reconciled
 
@@ -255,7 +259,7 @@ Sources: (1) the design's §3.4 paraphrase of the guide (the guide does not rend
 | Step | Mark | Evidence |
 | :-- | :-- | :-- |
 | TypeScript ≥ 5.8 | done by schematic | the resolver set `~5.9.3` (F5) |
-| `moduleResolution: bundler` | **per Q2** — done by schematic; kept with `skipLibCheck`, or reverted by hand with the reason recorded | F11 |
+| `moduleResolution: bundler` | done by schematic; kept, with a `paths` entry for ng2-charts' deep import (Q2) | F11; commit 3 |
 | Parentheses respected; `in`/`void` | not applicable | grep empty; the build compiles |
 | AsyncPipe errors → `ErrorHandler` | not applicable as code; a soak watch item | 390 `\| async`; slice 0's handler reports them |
 | `ngIf`/`ngFor`/`ngSwitch` deprecated | not applicable here | slice 10 (D18) |
@@ -279,13 +283,20 @@ insgt-ops, branch `chore/dependency-upgrade-slice-1` from `main` `a0aee685`:
 
 1. `build: rehearse updates from production's commit` — `--from`, the reverse case (S1, B1–B7).
 2. `build: upgrade angular to 20` — D5 out and D21 in under `@angular/build`, then the one `ng update` (S2–S4 except the core, S5 in part). The body says the commit does not build alone and why (F11).
-3. `build: keep node module resolution until ng2-charts moves` — or, per Q2, `build: skip library type checks for ng2-charts' deep import`.
+3. `build: map ng2-charts' deep chart.js import under bundler resolution` (Q2).
 4. `build: turn off prefer-inject until the inject migration` (S6).
 5. `build: upgrade the font awesome core to 7` (D8).
-6. `build: drop the ng2-file-upload override` (D4).
-7. `docs: record angular 20 in the repo instructions` (S8a, S8b).
+6. `fix: keep font awesome icons at their natural width` (G1).
+7. `fix: keep the tag select's placeholder out once a tag is chosen` (G2).
+8. `build: drop the ng2-file-upload override` (D4).
+9. `docs: record angular 20 in the repo instructions` (S8a, S8b).
 
-Platform repo, branch `docs/dependency-upgrade-slice-1` from `main` `ff1380f`: this plan first (after the gate), then `docs: record insgt-ops on angular 20` (S8c), the design amendment (v8) with the codebase notes, and the review record.
+Platform repo, branch `docs/dependency-upgrade-slice-1` from `main` `ff1380f`:
+- this plan, then the gate's answers folded into it;
+- the codebase notes' baseline-window faults as of 2026-12-07 (Q6, OD17(e));
+- `docs: record insgt-ops on angular 20` (S8c);
+- the design amendment (v8), with the codebase notes;
+- the review record.
 
 ### Post-deploy verification
 
@@ -294,17 +305,17 @@ D15 items 2 and 4, expectations reasoned now:
 1. **Which build a tab runs.** In DevTools on `https://ops.insightphotos.net`, `document.querySelector('[ng-version]').getAttribute('ng-version')` → `"20.3.35"` (was `"19.2.19"`). Production `index.html` names the slice's `main-*.js`.
 2. **The update reached the tab.** `localStorage['insgt-ops.app-update.log']`'s last entry: `reloading`, `fromHash ≠ toHash`, `toHash` equal to `/ngsw/state`'s "Latest manifest hash".
 3. **`ngsw.json` is `no-cache`**, as slice 0's check 1.
-4. **Watch items exercised on purpose** (D15 item 4): icons on a menu button and the headshot dialog; map markers on `/#/map`; a QR code dialog; the tag-photo dialog's ng-select; one upload. Expected: each renders, icons possibly wider (fixed width), no console error.
+4. **Watch items exercised on purpose** (D15 item 4): icons on a menu button and the headshot dialog; map markers on `/#/map`; a QR code dialog; the tag-photo dialog's ng-select; one upload. Expected: each renders, icons at the widths they had on 19 (G1), and no console error.
 5. **Honeybadger:** no fault outside the baseline window's list. AsyncPipe errors may appear newly (D15 item 3(c)); post-deploy check 5 (a notice from app code, frames `chunk-….js`) may fire for the first time.
 
 ### Risks
 
-- **Font Awesome 7 widens icons app-wide** (fixed width by default; 829 `fa-icon`). Visual, caught only by K6 and staff.
+- **Font Awesome 7 widens icons app-wide** (fixed width by default; 829 `fa-icon`). G1 undoes it with one custom property. Anything else in Font Awesome 7 that changes how an icon looks is visual, and only K6 and staff will catch it.
 - **AsyncPipe errors newly reach Honeybadger.** New faults may appear in the soak without any regression. D15 item 3(c) is the rule for them.
 - **The forced install (Q1).** Proven sound by three checks rather than avoided: `npm ls --all`, an unchanged non-forced reinstall, and `npm ci` on a copy.
 - **Bundle +0.05 MB raw.** Reported, not gated.
 - **Vitest's own vite 8.2.1 carries six advisories** (launch-editor, `server.fs`; `npm audit`). They are pre-existing at `a0aee685`, dev-only, and out of scope (the Vitest version, slice 6). Recorded, not fixed.
-- **ng-select `fixedPlaceholder`.** A visual change in one dialog.
+- **ng-select `fixedPlaceholder`.** One dialog, restored by G2.
 - **K6 runs on the dev build only.** Production differs by optimisation and the worker, which K7 covers.
 
 ### Open questions for the engineer
@@ -316,13 +327,72 @@ D15 items 2 and 4, expectations reasoned now:
 - **Q5 — The dev server.** May the session restart `bin/dev api ops` after the install, for K1's Cypress run and the K6 dev build? Or would you rather restart it when asked?
 - **Q6 — The baseline window's faults as of today** (D15 item 3(b)): the codebase notes record none as of 2026-12-05. The session cannot read Honeybadger. What does the window show on 2026-12-07?
 
+### Answered at the plan gate, 2026-12-07
+
+The engineer's answers, verbatim, then what each changes.
+
+- **Q1.** "Accepted, for every Angular hop: ng update's built-in --force is allowed for the one ng update command, with the end state proven by npm ls --all exit 0, a non-forced reinstall leaving the lock byte-identical, and npm ci on a copy. Every other install stays non-forced. Amend D3 at write-back. Add to the plan before starting: (1) trial 9's package-lock.json sha256; the real lock after the ng update must match it, and a difference is a STOP. (2) the exact command as it will be run: environment, flags (--allow-dirty if the overrides edit is uncommitted) and package list."
+  → *The `ng update` command, as it will be run*, below. D3's amendment joins the write-back.
+- **Q2.** "Keep moduleResolution: bundler. Not (a): slice 3 would meet the same import, and the 21 update is likely to set bundler again. On the trial copy, try a tsconfig paths entry mapping chart.js/dist/types/utils to node_modules/chart.js/dist/types/utils.d.ts. If lint, unit and build pass, use it, with a comment naming ng2-charts 6 and slice 4. If not, use skipLibCheck: true. Commit 3 is whichever one; slice 4's plan revisits it."
+  → It passed. Trial 10 ran on trial 9's copy with `bundler` and the entry, without the comment. Lint: "All files pass linting." Unit: 44 files, 654 tests. Build: exit 0, 2.74 MB initial (591.95 kB transfer), 10 warnings. Evidence: `trial-10-paths-{lint,unit,build}.log`. Commit 3 is the `paths` entry.
+- **Q3.** "Accepted: 945 .ts and 242 .html. Correct K1 and the codebase notes at write-back."
+  → A3a's baseline is 945 / 242. K1 and the notes are corrected at write-back.
+- **Q4.** "Not adopted. Add it to the deferred list (§1.3)."
+  → `provideBrowserGlobalErrorListeners()` joins §1.3's deferred list at write-back.
+- **Q5.** "Yes, restart bin/dev api ops yourself after the install."
+  → It is restarted after commit 2's install, before any Cypress run.
+- **Q6.** "Checked 2026-12-07 with no filter: no faults in the window except the deploy check 135960390 (resolved)."
+  → This is recorded in the codebase notes' baseline-window list as the slice starts, in its own platform commit.
+- **OD17 (e).** "Checked 2026-12-07: the Honeybadger account is on the Team plan, 50,000 errors a month across all projects; 180 reported in the past month, 0% of December's quota used. Retention is not shown on the subscription page; Team is listed at 90 days."
+  → This is recorded with Q6 in the codebase notes. The design's OD17 is updated at write-back.
+- **G1, Font Awesome width.** "check that the core's stylesheet uses --fa-width (grep it in node_modules/@fortawesome/fontawesome-svg-core/styles.css). If it does, add `:root { --fa-width: auto; }` to the global styles as a commit of its own after the Font Awesome core commit, with a comment, and list "adopt Font Awesome 7 fixed width" as deferred. Report what you find before committing it."
+  → It does. In 7.3.1's `styles.css` on trial 9's copy:
+  - `.svg-inline--fa { … width: var(--fa-width, 1.25em) }` at `:41–48`;
+  - `.fa-width-auto { --fa-width: auto }` at `:236–237`;
+  - `.fa-fw, .fa-width-fixed { --fa-width: 1.25em }` at `:240–242`.
+
+  6.7.2 behaves differently: its `.svg-inline--fa` sets no width, and `.fa-fw` sets `width: 1.25em`. angular-fontawesome 3.0.0 adds `fa-fw` for `[fixedWidth]` (`fesm2022/angular-fontawesome.mjs:114`).
+
+  So `:root { --fa-width: auto; }` reaches every icon by inheritance and gives back 6.x's natural width. An icon with `fa-fw` sets 1.25em on itself, so the six `[fixedWidth]` icons stay fixed. The stack sizes also set `--fa-width` on the icon itself, at 2.5em and 1.25em, which are 6.7.2's widths. So `order-status.component.html`'s `<fa-stack>`s do not move. `.fa-layers` reads the property too, but nothing in `src` uses it. `src` has no `fa-fw` or `fa-width-*` class.
+
+  The change is commit 6. "Adopt Font Awesome 7 fixed width" joins §1.3's deferred list at write-back.
+- **G2, ng-select.** "set [fixedPlaceholder]="false" in tag-photo-dialog.html in the same spirit, or tell me why not."
+  → Set. 14.9.0 defaults `fixedPlaceholder` to `false` (`NgSelectConfig`). 20.7.0 defaults it to `true`, both in the config and as `input(true)`. Both versions render the placeholder element when `(selectedItems.length === 0 && !searchTerm) || fixedPlaceholder`; 20.7.0 writes the last term as `(fixedPlaceholder() ?? config.fixedPlaceholder)`. The tag-photo select has no placeholder text, and the Material theme positions `.ng-placeholder` absolutely. So on 20.7.0 the only change today is an empty element that stays after tags are chosen. The attribute restores 14's DOM, and keeps 14's behaviour if a placeholder is ever added. I found no reason not to set it. It is commit 7, proven by one assertion in the tag-photo spec.
+
+### The `ng update` command, as it will be run
+
+- **Where.** `/workspace/apps/insgt-ops`, on `chore/dependency-upgrade-slice-1` after commit 1. The tree is clean, and `node_modules` comes from `npm ci` at `a0aee685` (P3), the same lock as trial 9's starting copy.
+- **Environment.** Node v22.23.5 and npm 10.9.9, as in trial 9. The repo's `.npmrc`, unchanged. `npm_config_before=2026-11-30T00:00:00Z`.
+- **The overrides edit, first, left uncommitted.** In `package.json`, `"@angular/build": { "vite": "^6.4.3" }` becomes `"@angular/build": { "vitest": "4.1.10" }`, and nothing else changes. It is made by the script trial 9 used, which replaces that exact block once: `node /tmp/slice-dependency-upgrade-slice-1/evidence/trial/swap-build-overrides.mjs package.json`.
+- **The command**, with its output going to `E/10-ng-update.log`:
+
+  ```sh
+  npm_config_before=2026-11-30T00:00:00Z npx ng update @angular/core@20.3.35 @angular/cli@20.3.43 @angular/material@20.2.14 @ngrx/store@20.1.0 @ng-select/ng-select@20.7.0 @fortawesome/angular-fontawesome@3.0.0 ng2-file-upload@9.0.0 angularx-qrcode@20.0.0 @angular-eslint/schematics@20.7.0 --allow-dirty
+  ```
+
+  `--allow-dirty` is the only difference from trial 9, and it is needed because the overrides edit is uncommitted. Trial 9's copy had no `.git`, so `checkCleanGit()` treated it as clean. In both CLIs, 19.2.22 and 20.3.43 (`src/commands/update/cli.js:144–152` and `:143–151`), the flag turns that one refusal into a warning and changes nothing else.
+- **Then, before anything else:**
+  - `sha256sum package-lock.json` must print `bc699b3f49d3ac4309b4c3b2feaa7739bddc650344e7f01ae1f4403df2fe7620`. That is trial 9's lock after the same command (`E/trial/trial-09-lock-cmd1.json`); the baseline lock is `12cbdc1b…204a`. **A difference is a STOP.** The tree is left as it is, nothing is committed, and the report carries `lockdiff.mjs`'s output against trial 9's lock.
+  - On the same rule, `package.json` must match trial 9's `3440d54f…9931`, and `tsconfig.json` its `540763ce…9190` (both in `E/trial/`).
+  - Then `git status`, and `npm ls --all` exit 0.
+- **The proof Q1 asks for**, on commit 2's tree:
+  - `npm ls --all` exits 0;
+  - a non-forced `npm install --before=2026-11-30T00:00:00Z` leaves the lock byte-identical;
+  - `npm ci` on an rsync copy exits 0, with the lock unchanged.
+
+  Every other install in the slice is a plain `npm install … --before=2026-11-30T00:00:00Z`.
+
 ### Unverified
 
 - The 20.0.0 release notes were read as excerpts and paraphrase, not in full; CLI patch releases 20.0.1–20.3.42 were not read. Angular's changelog ranges for 20.3.14, 20.3.15 and 20.3.25 were not read verbatim.
 - Font Awesome 7's JS API changes beyond the "what's changed" page; angularx-qrcode's 19→20 compare view.
-- Whether Font Awesome 7's fixed width looks acceptable: K6.
+- Whether the icons look as they did on 19: K6.
 - The reverse case is written, not yet run.
 
-### Next phase, if approved
+### Next phase
 
-Commit this plan on the platform branch, cut `chore/dependency-upgrade-slice-1`, write the run record, and start commit 1: `--from` and the reverse case, proven with `--from a0aee685` before any `ng update`.
+The steps, in order:
+1. Commit these answers.
+2. Commit the codebase notes' fault list (Q6, OD17(e)).
+3. Cut `chore/dependency-upgrade-slice-1` and write the run record.
+4. Start commit 1: `--from` and the reverse case, proven with `--from a0aee685` before any `ng update`.
