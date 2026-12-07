@@ -26,7 +26,7 @@ The container is capped at 20 GB in `.devcontainer/docker-compose.yml`. Servers,
 |---|---|---|
 | `apps/insgt-api` | Rails 8.1, PostgreSQL/PostGIS, Sidekiq/Redis | 3000 |
 | `apps/insgt-app` | Angular 21, NgRx, Material, Tailwind | 4200 |
-| `apps/insgt-ops` | Angular 19, NgRx, Material, Tailwind | 4300 |
+| `apps/insgt-ops` | Angular 20, NgRx, Material, Tailwind | 4300 |
 | `apps/insgt-photographers` | Angular 20, NgRx, Material, Tailwind | 4400 |
 | `apps/insgt-disclosure-gallery` | Angular 21, DaisyUI, Tailwind 4 | 4500 |
 | `apps/insgt-galleries` | Rails 8.1, Tailwind | 3001 |
