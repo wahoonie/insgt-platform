@@ -3,7 +3,7 @@
 **Repo:** `insgt-ops`. Platform repo for this plan, the review record, the design-document amendment, the codebase notes and the `CLAUDE.md:29` cell.
 **Contract:** `docs/architecture/dependency-upgrade.md` v7 — §1.3, §2, §3.1–§3.4, §4 D1–D5, D8, D15, D16, D19–D22, §6.0, §6.1 row 1, §6.2, §7.1 OD1 and OD12, §7.5; and `dependency-upgrade-codebase-notes.md`. Prompt: `docs/plans/dependency-upgrade-slice-1-prompt.md`.
 **Skill:** `slice-implementation`. Also `git-commit-messages`, `predeploy-review-angular`, `angular-core`, `insgt-ops-angular-developer`, `angular-unit-testing`.
-**Status:** Approved at the plan gate, 2026-12-07 (sha256 `b3e7b4be…6c72b`), and committed as approved. The engineer's answers, and the plan changes they make, are under *Answered at the plan gate*. The `ng update` command and its lock check are under *The `ng update` command, as it will be run*.
+**Status:** Approved at the plan gate, 2026-12-07 (sha256 `b3e7b4be…6c72b`), and committed as approved. The engineer's answers, and the plan changes they make, are under *Answered at the plan gate*. The `ng update` command and its lock check are under *The `ng update` command, as it will be run*. At the verification gate, the same day, the engineer added commits 10 and 11, under *Answered at the verification gate*.
 **Survey date:** 2026-12-07, against insgt-ops `main` `a0aee685` (tree clean before and after the survey; `package-lock.json` sha256 `12cbdc1b847d75f0…`) and the platform repo on `main` `ff1380f`, clean.
 **Slice character:** *Visible or computed values* (the prompt's selection). Every screen renders through the upgraded framework; no foundation in the skill's first row changes. Gates: after plan and after verification. No plan review (not a foundation slice; the design document behind it was reviewed in its Phase 4 pass).
 
@@ -200,6 +200,8 @@ Gap 3's last bullet asks for the releases between §4's version and the one take
 | 7 | ng-select placeholder (G2) | Red: an assertion in `cypress/e2e/orders/tag-photo.cy.ts` that `.ng-placeholder` is absent once a tag is chosen. Green: `[fixedPlaceholder]="false"` in `tag-photo-dialog.html`. |
 | 8 | D4 | Delete the `ng2-file-upload` entry; `npm install --before=…`. |
 | 9 | Docs | `CLAUDE.md` Architecture line, Trap 8, its review-trigger comment; `DEPLOY.md:35`. |
+| 10 | Teams panel icon | Define the `faPen` its template binds; the two Cypress specs that drive the panel are red before and green after. |
+| 11 | google-maps | `npm install @angular/google-maps@20.2.14 --before=…`, non-forced; one lock entry changes. |
 
 After each of commits 2–8, run `git status --short package-lock.json`, `npm ls --all`, lint and unit, and the build from commit 3 on. `bin/dev api ops` is restarted after commit 2's install (Q5). Before commit 7, the tag-photo spec runs against the restarted dev server. Cypress, K3, K7 and K8 run at the end, on the final HEAD.
 
@@ -222,7 +224,7 @@ The prompt has 8 Scope items and 8 Acceptance lines, the spec plan names 7 bound
 | Row | Requirement | Proof type | Proof |
 | :-- | :-- | :-- | :-- |
 | S1 | `--from` and the reverse case, proven on 19 first | spec | `cypress/rehearsal/service-worker-update.cy.ts` "…back to the production build…" (new) and the two existing tests, run via `--from a0aee685` at commit 1; B4/B5 red |
-| S2 | `ng update` core, CLI, Material at the frozen versions | check | the lock's sha256 after the command equals trial 9's (*The `ng update` command*); `npm ls @angular/core @angular/cli @angular/material @angular/cdk @angular/google-maps @angular/material-moment-adapter` (rule: the build and K2 are checks) |
+| S2 | `ng update` core, CLI, Material at the frozen versions | check | the lock's sha256 after the command equals trial 9's (*The `ng update` command*); google-maps by commit 11's install, not the command (*Answered at the verification gate*); `npm ls @angular/core @angular/cli @angular/material @angular/cdk @angular/google-maps @angular/material-moment-adapter` (rule: the build and K2 are checks) |
 | S3 | TypeScript 5.9.3 in `~5.9.3` | check | `npm ls typescript`; `package.json` `"~5.9.3"` |
 | S4 | D3 column 1, D8 | check | `npm ls` of the 6 NgRx, ng-select, both Font Awesome packages, ng2-file-upload, angularx-qrcode, 5 angular-eslint |
 | S5 | `overrides` as D4/D5/D21 | check | `node -p` of `overrides` → `{"@types/node":"^12.11.1","@angular/build":{"vitest":"4.1.10"}}`; K4 (A5) |
@@ -290,6 +292,8 @@ insgt-ops, branch `chore/dependency-upgrade-slice-1` from `main` `a0aee685`:
 7. `fix: keep the tag select's placeholder out once a tag is chosen` (G2).
 8. `build: drop the ng2-file-upload override` (D4).
 9. `docs: record angular 20 in the repo instructions` (S8a, S8b).
+10. `fix: define the pen icon the teams panel's edit toggle shows` (A3d; added at the verification gate).
+11. `build: move google maps to 20` (S2; added at the verification gate).
 
 Platform repo, branch `docs/dependency-upgrade-slice-1` from `main` `ff1380f`:
 - this plan, then the gate's answers folded into it;
@@ -382,6 +386,22 @@ The engineer's answers, verbatim, then what each changes.
 
   Every other install in the slice is a plain `npm install … --before=2026-11-30T00:00:00Z`.
 
+### Answered at the verification gate, 2026-12-07
+
+Verification ran at `cec9920a` (commit 9). Two results changed the commit sequence.
+
+- **Cypress: 491 of 496.** All five failures, three in `accounts/account-user-teams.cy.ts` and two in `users/user-edit.cy.ts`, timed out on a teams-panel row holding the team's name.
+  - *Cause.* `user-account-list.html` binds `[icon]="faPen"` in its "Edit teams" menu item, and the component defines no `faPen`; it has not since `b0522e77` (2026-08-24).
+  - *Why only now.* Both angular-fontawesome 1.0.0 and 3.0.0 throw "Property `icon` is required". 1.0's throw is in `ngOnChanges`, and the panel rendered past it. 3.0's signal-based component throws again on every change detection. So once Remove teams is on, the table's rows render empty: two rows, no text, five console errors (a scratch spec outside the repo, run against the dev server).
+  - *Elsewhere.* A scan of every `[icon]="identifier"` binding (124) finds no other undefined one. Every literal template icon (143) is in the library `icon.module.ts` registers (312 names and aliases). Icons bound from code are not scanned.
+  - *Fix.* Commit 10. The two specs: red at `cec9920a` (5 failing), green after (27/27).
+- **S2: `@angular/google-maps` stayed at 19.2.19.** Its `ng-update` `packageGroup` is itself alone, and Material's group does not name it, so `ng update @angular/material` never moved it; trial 9 had the same gap (its lock matched). 19.2.19 peers `@angular/core` `^19.0.0 || ^20.0.0`, so `npm ls --all` was clean. 20.2.14's `migration-v20` is a no-op (`updateToV20` returns an empty rule).
+- **Not a slice change, recorded for the write-back.** `DEPLOY.md`'s unhashed-file `find` relies on `\{8\}`, which GNU find 4.10's default (emacs) regex does not support: run with the container's `find` it lists all 182 files. This session's shell `find` (bfs) and `-regextype posix-basic` list the nine. The Mac's BSD find is not affected.
+
+The engineer's answers, verbatim:
+- "Add the faPen change commit" → commit 10, kept, and recorded here.
+- "Option 1 for google-maps — go ahead" → commit 11: `npm install @angular/google-maps@20.2.14 --before=2026-11-30T00:00:00Z`, non-forced. Its lock equals the trial copy's (`3eb09367…`). One entry changes (19.2.19 → 20.2.14), `npm ls --all` exits 0, a non-forced reinstall leaves the lock byte-identical, and lint, unit (654) and build (2.74 MB, 10 warnings) pass.
+
 ### Unverified
 
 - The 20.0.0 release notes were read as excerpts and paraphrase, not in full; CLI patch releases 20.0.1–20.3.42 were not read. Angular's changelog ranges for 20.3.14, 20.3.15 and 20.3.25 were not read verbatim.
@@ -391,8 +411,4 @@ The engineer's answers, verbatim, then what each changes.
 
 ### Next phase
 
-The steps, in order:
-1. Commit these answers.
-2. Commit the codebase notes' fault list (Q6, OD17(e)).
-3. Cut `chore/dependency-upgrade-slice-1` and write the run record.
-4. Start commit 1: `--from` and the reverse case, proven with `--from a0aee685` before any `ng update`.
+The adversarial review (`predeploy-review-angular`, with Codex) over `a0aee685..HEAD`, then the write-back, then every check again at the final HEAD, then the handoff.
