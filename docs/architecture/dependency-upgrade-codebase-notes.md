@@ -204,3 +204,13 @@ Starts at the first production hour the handler is live, and only once post-depl
   - The subscription page does not show retention; Team is listed at 90 days. So a fault from the window's first day, 2026-12-02, may leave Honeybadger in early March 2027.
   - This list therefore stays the durable record of the baseline.
 - **At slice 1's handoff, 2026-12-07.** The session cannot read Honeybadger, so the list stands as the engineer left it the same day: no fault in the window except the deploy check 135960390. The engineer checks it again before deploying slice 1 (the handoff), and the faults seen up to that deploy are the Angular 19 baseline.
+
+## Slice 1's deploy
+
+- **Deploy:** `release=1796677683` — 2026-12-07 21:08:03 UTC (16:08:03 EST) — `sha=bf42c287` on `main`: slice 1's `77979767` plus `Release 9.71.0` (committed 21:05:44 UTC), which changes only the `version` in `package.json` and `package-lock.json`. Notices therefore carry `revision: 9.71.0`.
+  - The release's `RELEASE.txt` (`s3://insgt-apps/ops/releases/1796677683/RELEASE.txt`), as the engineer pasted it on 2026-12-08: `sha=bf42c287`, `branch=main`, `stamp=1796677683`, `date=2026-12-07T21:08:14Z`, `deployed_by=pangurbahn`.
+  - The releases before it: `1796233756` (slice 0, the rollback target) and `1796128016`.
+- **The baseline window is closed.** It ran from 2026-12-02 17:49:16 UTC to 2026-12-07 21:08:03 UTC. Its faults as last reported, by the engineer on 2026-12-07 before the deploy: none but the deploy check 135960390. **Not yet recorded:** the engineer's check of Honeybadger up to the deploy itself, which fixes the Angular 19 baseline (design D15 item 3).
+- **Post-deploy checks (slice 1 plan, *Post-deploy verification*): not yet recorded.** 1, `ng-version` `20.3.35` in a production tab; 2, the update log's `reloading` entry with `toHash` equal to `/ngsw/state`'s latest manifest hash; 3, `ngsw.json` `no-cache`; 4, the watch items exercised on purpose (icons on a menu button and the headshot dialog, map markers, a QR code dialog, the tag-photo ng-select, one upload); 5, Honeybadger, and whether a notice raised by app code has arrived.
+- **Soak (design D15 item 3): not yet recorded.** The deploy came after most of Monday's working day, so the first full working day is Tuesday 2026-12-08. A fault outside the baseline holds slice 2's deploy.
+- **Production's commit for K7's `--from` is now `bf42c287`**, an Angular 20.3.35 build.
