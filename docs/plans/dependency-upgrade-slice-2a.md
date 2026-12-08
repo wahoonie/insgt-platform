@@ -143,12 +143,12 @@ No Vitest or Cypress spec is added: the slice changes no runtime code, and its p
 | S3 | `angular.json` only if needed | check | `git diff --stat <base>..HEAD -- angular.json` empty (F2) (rule: K1, the lint check, which reads the target) |
 | S4 | knip entries | check | `npm run knip` output equal to `E/13` (rule: the repo's own check) |
 | S5 | D15 item 5's test, and its `UNVERIFIED` | check | A7 (rule: design D15 item 5) |
-| S6 | Write-back: `CLAUDE.md:36`, the notes, the skill line as a draft | document | commit 4; the platform write-back commit; the draft in the final report |
+| S6 | Write-back: `CLAUDE.md:36`, the notes, the skill line | document | commit 5; the platform write-back commits; the `insgt-ops-angular-developer` line, and with it `angular-core`'s suffix-rule note, approved at Q5 and each written in a commit of its own in its repo |
 | A1 | `--print-config` equal for three paths; processor named after | check | three empty diffs; `processor` in the "after" `.ts` output (rule: D9 v7, the proof of equivalence OD18 named) |
 | A2 | Lint 0 over 945 / 242; three planted fail, before and after | check | the json count; `E/06` and the run at HEAD (rule: K1) |
 | A3 | 839 and 1102 with each rule on | check | two runs on a copy at the final HEAD (rule: K1 v7 and v10, the recorded counts) |
 | A4 | No `eslintrc` left | check | `git grep -n -F eslintrc`: the assessment document, the lock's `@eslint/eslintrc` entries, `.claude/skills/insgt-ops-angular-developer/SKILL.md:207` until the engineer approves S6's draft, and the `linterOptions` comment of Gap 3 (`eslint.config.js:11` at commit 2, `:13` from commit 6, which adds two comment lines above it), which names the legacy file to say what it reported (*plan change after approval*, below) (rule: K1, the lint check, with Trap 6) |
-| A5 | Unit, build, Cypress | check | 654; exit 0 with 10 warnings; 67 specs and 496 tests under K1 v10 (rule: K1) |
+| A5 | Unit, build, Cypress | check | 654; exit 0 with 10 warnings; 67 specs and 496 tests under K1 v10, with Q5's exception at `86a498d7` (rule: K1) |
 | A6 | K2, K3, K4 | check | as recorded; `package.json` and the lock unchanged (`git diff --stat <base>..HEAD -- package.json package-lock.json` empty). No package is added, so the package proofs and K8 do not apply (Q1) (rule: K2–K4) |
 | A7 | The two builds are equal | check | `S/tools/compare-dist.sh` output (rule: D15 item 5) |
 | A8 | No file under `src` or `cypress` | check | `git diff --stat <base>..HEAD -- src cypress` empty (rule: D15 item 5, no runtime code) |
@@ -157,9 +157,9 @@ No Vitest or Cypress spec is added: the slice changes no runtime code, and its p
 | B2 | Every file examined | check | the json count; break (i) (rule: K1) |
 | B3 | No leftover legacy file | check | A4 (rule: K1, the lint check, with Trap 6) |
 | B4 | Rule-on counts | check | A3 (rule: K1) |
-| B5 | Nothing newly linted or ignored | check | the count; `--print-config` on a path under `src` succeeding; a dot-file and a dot-directory planted under `src` on a copy leave the count at 1187 under both configs (rule: K1) |
+| B5 | Nothing newly linted or ignored | check | the count; `--print-config` on a path under `src` succeeding; at the final HEAD, on a copy, a dot-file, a file in a dot-directory and a file nested deeper under one leave the count at 945 / 242, and with `'**/.*'` removed it rises (rule: K1) |
 | B6 | Unused-disable reporting off | check | `linterOptions.reportUnusedDisableDirectives: 0` in the "after" output (rule: K1) |
-| B7 | Template-rule names resolve in `.ts` disable comments | check | `npx eslint` on `go-back.component.ts` with `/* eslint-disable @angular-eslint/template/no-negated-async */` on a copy: exit 0, as under the legacy config (rule: K1) |
+| B7 | Template-rule names resolve in `.ts` disable comments | check | at the final HEAD, on a copy, `npx eslint` on `go-back.component.ts` with `/* eslint-disable @angular-eslint/template/no-negated-async */` exits 0, and with the `.ts` block's plugin line removed it fails with "Definition for rule … was not found" (rule: K1) |
 
 6 Scope items, 9 Acceptance lines and 7 boundary cases: 22 rows (B7 added at review round 1).
 
@@ -205,6 +205,8 @@ Expectations for the checks at HEAD, written now: 16, 4 and 4 rules; 945 and 242
 - **Review round 1, finding C1 (Claude):** the check rows that named no rule now cite one (S3, A1–A4, A6–A8, B1–B6). No requirement, proof type or expected value changes.
 
 - **Review round 1, Codex findings 1–3:** all three verified on copies and accepted. (1) Flat config lints dot-files and dot-directories, which the legacy config skipped; the plan had accepted the difference because no such file exists today, but Scope 1 says nothing else applies, so the default is restored with `'**/.*'`. (2) The template plugin was not registered for `.ts` files, so a disable comment naming a template rule failed lint; registered, as before. (3) Commit 3's reworded note said both rules default to `["Component"]`; `directive-class-suffix` defaults to `["Directive"]` (`node_modules/@angular-eslint/eslint-plugin/dist/rules/directive-class-suffix.js:7`). Gap 3's two rows, Decision 2, B5, the new B7 and commits 6–8 change with them.
+
+- **Q5, answered 2026-12-08: (a), recorded as an exception to K1 v10, not as the rule met.** At `86a498d7`, `floorplan-list.cy.ts` passed 1 of 8 alone. Grounds: `git diff --stat d601df21..86a498d7` lists only `.eslintrc.json`, `eslint.config.js`, `knip.jsonc` and `CLAUDE.md`, none of which the dev server or Cypress reads; the same served app scored 5 of 8 at `b0e2a1bd`; every failure is at a recorded line with the recorded text; and Acceptance 7 shows nothing ships. No fresh reading: a dev server started with `CI=true` has prebundling off, so its result could not be compared. The final proof prints that `git diff --stat`. The engineer also added to the final checks Acceptance 1's three diffs and Acceptance 2's count at `86a498d7`, the negative checks of B5 and B7, the comparison note for slice 3 (`plugins` as a set and `linterOptions`), and the commit each fix corrects in the handoff. Both skill drafts are approved, each written in a commit of its own in its repo after the checks; Acceptance 4's grep then no longer lists `SKILL.md:207`.
 
 ### Unverified
 
