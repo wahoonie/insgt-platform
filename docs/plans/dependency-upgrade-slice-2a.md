@@ -87,12 +87,12 @@ Nothing in the prompt's scope. Two things go to the engineer: F1 (Q4) and F12 (Q
 | `createDefaultProgram: true` | present | absent | Dropped: the string is in no file under the parser's, `typescript-estree`'s or `scope-manager`'s `dist` at 8.68.0 (0 files each) |
 | `ecmaVersion: 2020` | from the legacy `process-inline-templates` config | `2026`, flat config's default | Not carried: `ecmaVersion` is in no file of those three `dist` directories |
 | `sourceType: module` | same source | `module` | Same |
-| `plugins` on `.ts` | `["@angular-eslint", "@angular-eslint/template"]` | `["@", "@angular-eslint"]`, as trial (b) prints it (`E/11-print-b-ts.json`) | `@` is ESLint's own core plugin, which flat config always lists. The template plugin was listed only so the processor's name resolved; under (b) the processor is the plugin's object, `require('@angular-eslint/eslint-plugin-template').processors['extract-inline-html']`, so the plugin is not registered for `.ts` files. No template rule applied to a `.ts` file before (F5) |
+| `plugins` on `.ts` | `["@angular-eslint", "@angular-eslint/template"]` | `["@", "@angular-eslint", "@angular-eslint/template"]` | `@` is ESLint's own core plugin, which flat config always lists. *Review round 1 (Codex finding 2):* the template plugin is registered for `.ts` files as the legacy config did. Without it, trial (b) printed `["@", "@angular-eslint"]`, and a `/* eslint-disable @angular-eslint/template/… */` comment in a component failed lint with "Definition for rule … was not found", where the legacy config passed it (`E/65`). The processor is the plugin's object, `processors['extract-inline-html']`. No template rule applies to a `.ts` file, before or after (F5) |
 | `plugins` on `.html` and the inline template | `["@angular-eslint/template"]` | `["@", "@angular-eslint/template"]` (`E/11-print-b-{html,inline}.json`) | `@` as above |
 | `processor` | not printed | `extract-inline-html`, as trial (b) prints it | F5; the planted violation is the "before" proof |
 | `language` | none | `@/js` | Flat config's default language; the legacy format has no such key |
 | `linterOptions.reportUnusedDisableDirectives` | off | default `warn` | **Set to `'off'`** in the config, with a comment, so the result is the legacy one. No `eslint-disable` comment exists under `src` or `cypress` today |
-| Dot-files | ignored | linted | No `.ts` or `.html` dot-file under `src` (`find src -name '.*'`: four `.DS_Store`, one `.gitkeep`); the 945 / 242 count is the proof |
+| Dot-files | ignored | linted by default | **Translated** (*review round 1, Codex finding 1*): the global `ignores` gains `'**/.*'`, with a comment, as the eslint.org v9 migration guide gives it. With a dot-file and a dot-directory planted under `src` on a copy, the legacy config examined 1187 files and the flat one without the pattern 1190 (`E/64`); with it, 1187. No `.ts` or `.html` dot-file is under `src` today (`find src -name '.*'`: four `.DS_Store`, one `.gitkeep`) |
 
 - *`extends` order:* each copied list is its own config object, with the parser, plugin and processor, and the local `rules` follow in a second object with the same `files`. Flat config applies objects in order, so local lines win, as before. Two objects keep the copied list identical to its source file, which a merged object with duplicate keys would not.
 
@@ -109,7 +109,7 @@ Nothing in the prompt's scope. Two things go to the engineer: F1 (Q4) and F12 (Q
 ### Decisions beyond the gaps
 
 1. The config's comments carry over word for word in the conversion commit (under (b) there are no flat names to substitute). The citations of §1.3, D9 and D18 are unchanged. The class-suffix comment's second paragraph is reworded in the commit after it (Q3).
-2. No `// @ts-check` header and no other addition the legacy file did not have, with two exceptions: the `linterOptions` comment of Gap 3, and (Q1) a comment above each copied list naming its source file and version and saying the list is compared with upstream's at each angular-eslint bump.
+2. No `// @ts-check` header and no other addition the legacy file did not have, with these exceptions: the `linterOptions` comment of Gap 3; (Q1) a comment above each copied list naming its source file and version and saying the list is compared with upstream's at each angular-eslint bump; and (review round 1) a one-line comment each on the `'**/.*'` ignore and on the template plugin registered for `.ts` files, saying the legacy config did the same.
 3. Every real-tree build in this slice runs as `CI=true npm run build:prod` (Q4). The script is the repo's; the variable only turns the persistent cache off. Nothing deletes or writes to `.angular/cache`.
 4. Platform commits (this plan, the prompt, the write-back) go on a platform branch cut from `docs/dependency-upgrade-slice-2`, which holds design v11 and is not yet in platform `main`.
 
@@ -130,8 +130,9 @@ No Vitest or Cypress spec is added: the slice changes no runtime code, and its p
 - **B2** Every file is examined (945 / 242; break (i)).
 - **B3** A leftover `.eslintrc.json` cannot hide (Acceptance 4's grep; F3).
 - **B4** A rule turned on still reports what it did (839 and 1102).
-- **B5** No file is newly linted or newly ignored (dot-files, `projects/**`).
+- **B5** No file is newly linted or newly ignored (dot-files and dot-directories, `projects/**`).
 - **B6** An unused `eslint-disable` comment still reports nothing (the `linterOptions` line, read from `--print-config`).
+- **B7** A disable comment in a `.ts` file that names a template rule resolves, as it did (*review round 1, Codex finding 2*).
 
 ### Coverage table
 
@@ -156,10 +157,11 @@ No Vitest or Cypress spec is added: the slice changes no runtime code, and its p
 | B2 | Every file examined | check | the json count; break (i) (rule: K1) |
 | B3 | No leftover legacy file | check | A4 (rule: K1, the lint check, with Trap 6) |
 | B4 | Rule-on counts | check | A3 (rule: K1) |
-| B5 | Nothing newly linted or ignored | check | the count, and `--print-config` on a path under `src` succeeding (rule: K1) |
+| B5 | Nothing newly linted or ignored | check | the count; `--print-config` on a path under `src` succeeding; a dot-file and a dot-directory planted under `src` on a copy leave the count at 1187 under both configs (rule: K1) |
 | B6 | Unused-disable reporting off | check | `linterOptions.reportUnusedDisableDirectives: 0` in the "after" output (rule: K1) |
+| B7 | Template-rule names resolve in `.ts` disable comments | check | `npx eslint` on `go-back.component.ts` with `/* eslint-disable @angular-eslint/template/no-negated-async */` on a copy: exit 0, as under the legacy config (rule: K1) |
 
-6 Scope items, 9 Acceptance lines and 6 boundary cases: 21 rows.
+6 Scope items, 9 Acceptance lines and 7 boundary cases: 22 rows (B7 added at review round 1).
 
 ### Commit sequence
 
@@ -170,6 +172,9 @@ insgt-ops, `chore/dependency-upgrade-slice-2a`:
 3. `docs: correct the class-suffix note in the eslint config` — `eslint.config.js` (Q3).
 4. `chore: drop the eslint parser from knip's ignore list` — `knip.jsonc`.
 5. `docs: name eslint.config.js in the repo instructions` — `CLAUDE.md`.
+6. *Review round 1:* `build: keep eslint off dot-files as the legacy config did` — `eslint.config.js` (Codex finding 1).
+7. *Review round 1:* `build: register the template plugin for typescript files in eslint` — `eslint.config.js` (Codex finding 2).
+8. *Review round 1:* `docs: correct the suffix defaults in the eslint config note` — `eslint.config.js` (Codex finding 3). Fix commits rather than amends: each finding belongs to an earlier commit than HEAD.
 
 Platform, on `docs/dependency-upgrade-slice-2a` cut from `docs/dependency-upgrade-slice-2`: this plan with the prompt, first; then the write-back (design v12, with slice 3's and slice 5's notes from Gap 1; the codebase notes, with F1 under *Found, not fixed* and F10 and F13 recorded; the review record).
 
@@ -198,6 +203,8 @@ Expectations for the checks at HEAD, written now: 16, 4 and 4 rules; 945 and 242
 - **A4's expected list gains `eslint.config.js:11`.** The `linterOptions` comment that Gap 3 approved says what `.eslintrc.json` reported, so Acceptance 4's grep finds it. The plan named the comment but not this effect. The comment stays as written; the row now names the line. No requirement or proof type changes.
 
 - **Review round 1, finding C1 (Claude):** the check rows that named no rule now cite one (S3, A1–A4, A6–A8, B1–B6). No requirement, proof type or expected value changes.
+
+- **Review round 1, Codex findings 1–3:** all three verified on copies and accepted. (1) Flat config lints dot-files and dot-directories, which the legacy config skipped; the plan had accepted the difference because no such file exists today, but Scope 1 says nothing else applies, so the default is restored with `'**/.*'`. (2) The template plugin was not registered for `.ts` files, so a disable comment naming a template rule failed lint; registered, as before. (3) Commit 3's reworded note said both rules default to `["Component"]`; `directive-class-suffix` defaults to `["Directive"]` (`node_modules/@angular-eslint/eslint-plugin/dist/rules/directive-class-suffix.js:7`). Gap 3's two rows, Decision 2, B5, the new B7 and commits 6–8 change with them.
 
 ### Unverified
 
