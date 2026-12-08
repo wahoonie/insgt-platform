@@ -196,6 +196,7 @@ Whether Angular 21 changes the debug text or the mapping rule: it does not (F13)
 | 6 | Overlays (Q2 (a)) | Red: B1's assertion fails on Angular 21. Green: the provider in `app.module.ts`. Deliberate break: provider removed, red again |
 | — | K7, first run | `node scripts/rehearse-update.mjs --from bf42c287` |
 | 7 | Builder | `NG_DISABLE_VERSION_CHECK=1 npm_config_before=2026-12-01T00:00:00Z npx ng update @angular/cli --name use-application-builder`, on a clean tree. Then `sha256sum package-lock.json` must print `674859946f820c405866761dc8f63950b1948a9ec0b1c46ca679edc37aa39008` (trials 6 and 9). **Any other lock is a STOP** (condition 2): the tree is left as it is, nothing is committed, and the report carries `lockdiff.mjs`'s output against `E/trial/trial-end-lock.json`. Then the reinstall, `npm ls --all`, K3, K4 |
+| 7a | Dev-server flag (plan change after approval) | Remove `--disable-host-check` from `package.json`'s `start` script, and the same edit to `/workspace/Procfile.dev:19` (gitignored, in no commit). Nothing in its place: Vite's default host check (the engineer's (b)). Then `bin/dev api ops sidekiq` starts, and on 4300 `Host: localhost` → 200 and `Host: example.invalid` → 403 |
 | 8 | Docs | `CLAUDE.md` Architecture line, Trap 8, the upgrade note; `DEPLOY.md` where it names the builder package |
 
 After each of commits 4, 5 and 7: `git status --short package-lock.json`, the reinstall, `npm ls --all`, lint, unit and build. Cypress, K3, K7's second run, `error-report` and K8 run at the final HEAD.
@@ -223,7 +224,7 @@ The prompt has 8 Scope items and 10 Acceptance lines, and the spec plan names 4 
 | S4 | CDK overlays: the top-layer check, Q2's answer applied | check | F14–F15's greps re-run at HEAD; the provider in `app.module.ts` (rule: the build); B1 is its spec |
 | S5 | `prefer-control-flow` off, commented | check | `.eslintrc.json` diff; lint (A3) (rule: the build's lint check) |
 | S6 | D21's entry deleted; K4 for `@types/node` | check | `node -p` of `overrides` → `{"@types/node":"^12.11.1"}`; F11's removal re-run on a copy of HEAD (rule: K4) |
-| S7 | The builder move, its own commit; flat `dist/`; `@types/node` re-tested | check | `angular.json` builders; the lock equals `674859946f820c405866761dc8f63950b1948a9ec0b1c46ca679edc37aa39008`; K3 (A4); K4 (rule: the build) |
+| S7 | The builder move, its own commit; flat `dist/`; `@types/node` re-tested | check | `angular.json` builders; the lock equals `674859946f820c405866761dc8f63950b1948a9ec0b1c46ca679edc37aa39008`; K3 (A4); K4 (rule: the build); the dev server starts under `bin/dev`, `localhost` → 200, `example.invalid` → 403 (commit 7a) |
 | S8 | Write-back: `CLAUDE.md` lines, `DEPLOY.md`, the platform cell; the skill draft | document | commit 8 and the platform commit. The skill draft is shown at the handoff and not written: that part is the engineer's (prompt: "not written without approval") |
 | A1 | `npm ls` of the fifteen names prints the frozen versions; TypeScript, vitest, zone.js unchanged; one Font Awesome core | check | the prompt's command, output pasted |
 | A2 | K2, three proofs | check | non-forced reinstall leaves the lock byte-identical; `npm ls --all` exit 0, no `invalid` or `missing`; `npm ci` exit 0 on an rsync copy |
@@ -273,6 +274,7 @@ insgt-ops, branch `chore/dependency-upgrade-slice-2` from `main` `bf42c287`:
 5. `build: drop the vitest override` (S6).
 6. `fix: keep overlays out of the top layer` (S4, B1; Q2 (a)).
 7. `build: move the builder to @angular/build` (S7).
+7a. `build: drop the host-check flag the new dev server refuses` (S7; corrects commit 7; plan change below).
 8. `docs: record angular 21 in the repo instructions` (S8).
 
 Platform repo, on `docs/dependency-upgrade-slice-2` — cut from `main` only if `git merge-base --is-ancestor 9b8b56a main` succeeds, otherwise from `9b8b56a`, with the base written in the run record (condition 3): this plan with the prompt, as approved; the codebase notes' fault list at the slice's start (Q9); `docs: record insgt-ops on angular 21`; the design amendment (v10) with the codebase notes; the review record. The amendment records the builder migration's forced install as an exception to D3 (Q5) and adds "adopt the CDK top layer" to §1.3 (Q2). The codebase notes record the control-flow migration's result for slice 10 (condition 4): 162 files (148 `.html`, 14 `.ts`), 1102 `prefer-control-flow` findings, and the two files it errored on with their messages, as F5 quotes them.
@@ -361,6 +363,13 @@ The four conditions, verbatim, then where each lands.
    → *Commit sequence*, platform repo. On 2026-12-08 only `docs/dependency-upgrade-slice-1` contains `9b8b56a`.
 4. "Write-back: the codebase notes record the control-flow migration's result for slice 10: 162 files, 1102 lint findings, and the two files it errored on with their messages."
    → *Commit sequence*, platform repo; the messages are under F5.
+
+### Plan change after approval, 2026-12-08
+
+- **Unit 7a, the dev server's host-check flag.** After commit 7, `bin/dev` could not start ops: `ng serve --host 0.0.0.0 --disable-host-check --port 4300` exits 1 with `Error: Unknown argument: disable-host-check`, and foreman stops the API and Sidekiq with it. `npm start` fails the same way. The flag belongs to `@angular-devkit/build-angular`'s dev server, which on Angular 20 warned that it "will not be used" and then mapped it to Vite's `allowedHosts: true` (`src/builders/dev-server/builder.js:79–86`, 20.3.43). `@angular/build`'s dev server has `allowedHosts` and no `disableHostCheck`.
+- **Why the plan missed it.** F9 is right about what the migration writes, but F9's trial never started a dev server after the builder move, so nothing ran the `start` script against `@angular/build`.
+- **The engineer's decision, (b):** remove the flag and put nothing in its place, so the dev server uses Vite's default check (IP addresses, `localhost`, `*.localhost`). A grep of every repo, `Procfile.dev`, `.devcontainer/`, the Cypress configs, docs and skills found port 4300 under a named host only in insgt-api's CORS list (`config/initializers/cors.rb:25–26`: `arboghast.local`, `morrigan.local`). The engineer answered that they need not reach the dev server; the codebase notes record them under *Found, not fixed (slice 2)*.
+- **`Procfile.dev`** is gitignored and hand-maintained (`docs/local-development.md:101`); no tracked file generates it. Its edit is made and reported, and is in no commit.
 
 ### Unverified
 
