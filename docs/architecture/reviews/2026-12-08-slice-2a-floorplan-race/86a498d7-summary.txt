@@ -1,0 +1,8 @@
+run 1 exit=1 Failing:      1 lines=[floorplan-list.cy.ts:147:41 ] clipped-text=1
+run 2 exit=0 Failing:      0 lines=[] clipped-text=0
+run 3 exit=1 Failing:      1 lines=[floorplan-list.cy.ts:81:41 ] clipped-text=1
+run 4 exit=1 Failing:      1 lines=[floorplan-list.cy.ts:134:41 ] clipped-text=1
+run 5 exit=1 Failing:      1 lines=[floorplan-list.cy.ts:147:41 ] clipped-text=1
+run 6 exit=2 Failing:      2 lines=[floorplan-list.cy.ts:134:41 floorplan-list.cy.ts:147:41 ] clipped-text=2
+run 7 exit=5 Failing:      2 lines=[floorplan-list.cy.ts:134:41 floorplan-list.cy.ts:81:41 ] clipped-text=2
+run 8 exit=1 Failing:      1 lines=[floorplan-list.cy.ts:147:41 ] clipped-text=1

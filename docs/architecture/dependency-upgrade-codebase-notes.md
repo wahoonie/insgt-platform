@@ -57,8 +57,8 @@ Angular 21.2.26, built by `@angular/build` 21.2.31. Counted the same way as slic
 
 | Check | Command | Recorded |
 | :-- | :-- | :-- |
-| Lint | `npm run lint` | exit 0, **0 findings**, **945 `.ts`, 242 `.html`**. `prefer-inject` and `prefer-control-flow` are `"off"` (`.eslintrc.json:45–48`, `:69–73`; design §1.3, D9). With `prefer-control-flow` on, **1102 findings**: a record for slice 10, not a baseline |
-| Lint can fail | the planted pair, on an rsync copy | exit 1, both named |
+| Lint | `npm run lint` | exit 0, **0 findings**, **945 `.ts`, 242 `.html`**. `prefer-inject` and `prefer-control-flow` are `"off"` (*slice 2a:* `eslint.config.js:82–85`, `:123–126`, each with its comment; `.eslintrc.json:45–48`, `:69–73` before it; design §1.3, D9). With `prefer-control-flow` on, **1102 findings**: a record for slice 10, not a baseline; with `prefer-inject` on, 839. *Slice 2a:* counted from `npx ng lint --format json` on standard output, by extension (design K1, v12), because `DEBUG=eslint:cli-engine` logs nothing under flat config; the flat namespace `eslint:eslint-helpers` gives the same count |
+| Lint can fail | the planted pair and, from slice 2a, an inline-template violation, on an rsync copy | exit 1, all three named. As slice 2a planted them: `@Input('renamedState')` in `src/app/shared/search-form.component.ts` (`no-input-rename`); `<div *ngIf="!(plantedExternal$ \| async)"></div>` appended to `src/app/app.component.html` (`template/no-negated-async`); and `<span *ngIf="!(plantedInline$ \| async)"></span>` appended to `src/app/shared/go-back.component.ts`'s inline template, reported at 7:159 (`template/no-negated-async`), which fails only while the inline-template processor runs |
 | Unit | `npm run test` | 44 files, **654 tests**, exit 0 |
 | Production build | `npm run build:prod` | exit 0; **initial total 2.77 MB raw**, 595.78 kB transfer; **10 warnings**, the same three budget warnings and seven `is not ESM` warnings |
 | Cypress | `xvfb-run -a npm run test:e2e` against `bin/dev api ops sidekiq` | exit 1: 67 specs, **496 tests, 495 passing**, 19 min 8 s. The failure, `floorplan-list.cy.ts:81`, is the recorded race (*Found, not fixed (slice 1)*): run alone 8 times, 4 passed and every failure was at a race line with the recorded text (design K1, v10). Every other spec passes |
@@ -69,6 +69,8 @@ Angular 21.2.26, built by `@angular/build` 21.2.31. Counted the same way as slic
 | K8 | the dated list against `bf42c287`'s lock | 160 entries added or changed (139 names), none published after 2026-11-30; the newest is `jose` 6.2.19, 2026-11-30T18:06Z |
 
 2.77 MB replaces 2.74 MB as the number K3 reports against.
+
+*Slice 2a* (insgt-ops `86a498d7`, 2026-12-08) reproduced every row at its HEAD, with real-tree builds run as `CI=true npm run build:prod` (*Found, not fixed (slice 2a)*). Cypress was 495 of 496 with the race lost at `:147`, and its reading alone was accepted as an exception to K1 v10, not as the rule met (*Found, not fixed (slice 1)*, the race entry). The two lint rows carry its changes; it changed nothing else K1–K4 measure.
 
 ## What slice 2 changed in insgt-ops (lines at `edbac34a`)
 
@@ -87,6 +89,26 @@ Angular 21.2.26, built by `@angular/build` 21.2.31. Counted the same way as slic
 | `package.json:8` | `start` without `--disable-host-check`. `/workspace/Procfile.dev:19` (untracked, hand-maintained) the same | `23e06d09` |
 | `CLAUDE.md` Architecture, Trap 8 and the review trigger | Angular 21.2.26; the vitest entry gone and the builder package; "Angular 21 → 22" | `0dfbc6bc` |
 | `vitest.config.mts:4–5` | names `@angular/build:application` (slice 2 review, round 1) | `edbac34a` |
+
+## What slice 2a changed in insgt-ops (lines at `86a498d7`)
+
+| Where | What | Commit |
+| :-- | :-- | :-- |
+| `.eslintrc.json` | deleted | `d5b4201e` |
+| `eslint.config.js:1–4` | the two plugins, the template parser and `@typescript-eslint/parser`, required by name; no package added (slice 2a's Q1). The fifth installed package, `@angular-eslint/builder`, is the lint target's builder | `d5b4201e` |
+| `eslint.config.js:7–11` | global `ignores`: `projects/**/*` (the legacy `ignorePatterns`) and `**/.*` (the legacy default for dot-files and dot-directories), with a comment | `d5b4201e`, `bc90cc4f` |
+| `eslint.config.js:12–18` | `linterOptions.reportUnusedDisableDirectives: 'off'`, with a comment naming the legacy file | `d5b4201e` |
+| `eslint.config.js:19–50` | `**/*.ts`: `@typescript-eslint/parser`, `sourceType: 'module'`, both plugins (the template plugin, with a comment, from `ea8ed029`), the inline-template processor (`:31`), and the 12 recommended rules copied from `@angular-eslint/eslint-plugin` 21.4.0 under a comment naming the source (`:32–35`) | `d5b4201e`, `ea8ed029` |
+| `eslint.config.js:51–98` | `**/*.ts`, local: `parserOptions.project`, the local rules, `prefer-inject` off (`:82–85`), the class-suffix note (`:86–96`, its second paragraph reworded twice) | `d5b4201e`, `97fbd890`, `86a498d7` |
+| `eslint.config.js:99–118` | `**/*.html`: the template parser and plugin, and the 4 recommended rules copied from `@angular-eslint/eslint-plugin-template` 21.4.0 under a comment naming the source (`:107–111`) | `d5b4201e` |
+| `eslint.config.js:119–128` | `**/*.html`, local: `no-negated-async`, and `prefer-control-flow` off (`:123–126`) | `d5b4201e` |
+| `knip.jsonc:12` | `@typescript-eslint/parser` gone from `ignoreDependencies`, so `@angular-eslint/schematics` is the list's last entry: the config now loads the parser by name | `94efc1d5` |
+| `CLAUDE.md:36` | names `eslint.config.js` | `b0e2a1bd` |
+| `.claude/skills/insgt-ops-angular-developer/SKILL.md:207` | names `eslint.config.js` (approved at slice 2a's Q5). The platform's `angular-core` skill, `:390`, names each repo's config, platform `7b8082b` | `27e859e7` |
+
+Slice 3 updates the two copied lists to angular-eslint 22.8.0's and adds `prefer-on-push-component-change-detection`'s `"off"` line among the local `.ts` rules (design D9, v12).
+
+**How slice 3 compares the configs (slice 2a's review).** `rules` alone could not see two of the review's three findings. The comparison of the two `--print-config` outputs also reads `plugins`, as a set without flat config's own `@`, and `linterOptions`. Run on slice 2a's pre-fix output (`d5b4201e`), the `plugins` check fails for the `.ts` file: `["@angular-eslint"]` against the legacy `["@angular-eslint", "@angular-eslint/template"]`. Ignored files print in neither output, so the dot-file finding shows only in a planted run. On a copy, plant `src/app/.hidden.ts` and `.hidden.html`, `src/.scratch/example.html` and `src/.scratch/deeper/nested/example.ts` and `.html`: lint's count stays at 945 / 242, and without `'**/.*'` it rises to 947 / 245.
 
 ## The control-flow migration's result (slice 2, for slice 10)
 
@@ -235,10 +257,22 @@ Each was broken on purpose and went red: the week view's `[events]` binding, `ng
 - **`cypress/e2e/floorplan-list/floorplan-list.cy.ts` races the order page's layout.** Within about a second of opening the order, content above the floor-plan card grows by 227 px and pushes the card to 886–974 px, below the 720 px viewport of the page's `overflow-y: auto` container. Cypress counts an element outside a scrolling ancestor's bounds as hidden, so each `should('be.visible')` on the card (`:81`, `:134`, `:147`) passes only if it runs before the shift. Run alone, the spec failed in 4 of 8 runs on Angular 20 and 4 of 8 on an Angular 19 dev server from `a0aee685`, with the same settled layout on both. It is not an upgrade regression. Slice 1's full run lost the race once (`:147`); earlier full runs won it. Found by slice 1's final checks.
   - *How slice 1 measured it:* `xvfb-run -a npx cypress run --browser electron --spec cypress/e2e/floorplan-list/floorplan-list.cy.ts`, 8 times against `bin/dev` on port 4300, no retries. Cypress's text for a lost race: "Timed out retrying after 4000ms: expected '<div.app-card.ng-star-inserted>' to be 'visible'" / "This element `<div.app-card.ng-star-inserted>` is not visible because its content is being clipped by one of its parent elements, which has a CSS property of overflow: `hidden`, `clip`, `scroll` or `auto`".
   - *Slice 2, Angular 21 at `0dfbc6bc`:* the full run lost it at `:81`, and one re-run alone lost it at `:134`. Then, alone 8 times the same way: 4 passed. Runs 1 and 5 failed at `:134` and runs 2 and 4 at `:147`, each with that text. At the final HEAD `edbac34a`, the full run lost it at `:81` again; alone 8 times, 4 passed, and runs 1 and 4 failed at `:134`, run 2 at `:147` and run 7 at `:81`, each with that text. Design K1, v10, reads the race this way for later slices, and the floor-plan list joined slice 2's K6 list.
+  - *Slice 2a, Angular 21 at `b0e2a1bd` and `86a498d7`, against the in-container `bin/dev api ops sidekiq`, whose ops dev server ran from 2026-12-08 15:09:30 UTC without a restart.* At `b0e2a1bd` the full run lost the race at `:147`. Alone 8 times, from 20:57 to 21:01 UTC (the dev server up 5 h 48 min), 5 passed: run 3 failed at `:134`, run 6 at `:81` and `:134`, run 8 at `:81`. At `86a498d7` the full run lost it at `:147` again. Alone 8 times, from 21:34 to 21:37 UTC (up 6 h 25 min), 1 passed, run 2: runs 1, 5 and 8 failed at `:147`, run 3 at `:81`, run 4 at `:134`, run 6 at `:134` and `:147`, run 7 at `:81` and `:134`. Every failure had the recorded text. Between the two commits only `eslint.config.js` changed, which neither the dev server nor Cypress reads.
+    - *The second reading is a STOP under design K1, v10.* The engineer accepted it on 2026-12-08 as an exception to K1 v10, not as the rule met (slice 2a's Q5): the served app was the one that scored 5 of 8, every failure was at a recorded line with the recorded text, and the slice ships nothing (design D15 item 5). No fresh reading was taken. A dev server started with `CI=true`, the way slice 2a's builds kept clear of the cache, has prebundling off (`node_modules/@angular/build/src/builders/dev-server/options.js:99`: `prebundle: cacheOptions.enabled && !optimization.scripts && prebundle`), so its result could not be compared with the recorded ones.
+    - The 16 logs and a one-line summary per reading: `reviews/2026-12-08-slice-2a-floorplan-race/` (`b0e2a1bd-run-1.log` to `-8.log`, `86a498d7-run-1.log` to `-8.log`).
 
 ## Found, not fixed (slice 2)
 
 - **insgt-api's `config/initializers/cors.rb:25–26` still allows two `.local` origins the ops dev server no longer answers**, `arboghast.local:4300` and `morrigan.local:4300` (`538bf1eb`, 2023-04-06). Since slice 2 the dev server runs on `@angular/build` with Vite's default host check, which answers only IP addresses, `localhost` and `*.localhost`; a request for either name gets 403. The engineer answered that neither needs to reach it.
+
+## Found, not fixed (slice 2a)
+
+- **`npm run build:prod` crashes in the Mac-mounted tree when it reads the persistent build cache.** On 2026-12-08 at `d601df21`, two runs exited 139 ("Segmentation fault") just after Tailwind's warnings, with `oom_kill 0` in `/sys/fs/cgroup/memory.events`. `CI=true npm run build:prod`, which turns the cache off (`node_modules/@angular/build/src/utils/normalize-cache.js:26–35`), succeeds, and so does the plain command in a scratch copy with no `.angular/`. `.angular/cache/21.2.31/insight-ops/angular-compiler.db` was created by the container at 14:24 UTC, and the Mac built from the same directory for the 18:30 deploy. *Inference, not shown:* the container's build and the Mac's do not share that cache safely. Slice 2a ran every real-tree build with `CI=true` and did not delete or write the cache (its Q4). `scripts/rehearse-update.mjs` builds from the tree, so K7 may meet the crash too.
+
+## Build comparisons and the shell (slice 2a)
+
+- **Builds are compared on one filesystem.** A production build of one commit in the Mac-mounted tree and one on the container's own filesystem (the scratchpad) differ in `3rdpartylicenses.txt` alone: the second lacks the license text of `retry`, `p-retry`, `is-network-error` and `qrcode`, 49 lines. Every hashed file is the same. *Inference:* those packages' license files have lower-case names, which the Mac's case-insensitive mount finds and the container's filesystem does not. So D15 item 5's comparison is made between two exports on the container's filesystem, each with its own `npm ci` (design D15 item 5, v12). Three builds of one commit made there were identical file for file.
+- **`find` is a shell function in Claude Code's Bash tool.** `type find` prints `find is a function`, and K3's unhashed-file check run through it lists every file in `dist/`, `-regextype posix-basic` included. `command find` gives the nine files. This is a second cause beside GNU find's default regex syntax (design K3, v8).
 
 ## The baseline window (slice 0)
 
@@ -291,3 +325,8 @@ Starts at the first production hour the handler is live, and only once post-depl
 - **Both production updates came by `visibility`,** slice 1's and slice 2's, a trigger the K7 rehearsal does not exercise (it covers `navigation` and `idle`). Both reached `reloading`.
 - **Soak (design D15 item 3): open.** The first full working day is Wednesday 2026-12-09. A fault outside the baseline holds the next deploy. Slice 2a is expected to have nothing to deploy (D15 item 5).
 - **Production's commit for K7's `--from` is now `de3a8014`**, an Angular 21.2.26 build.
+
+## Slice 2a's deploy
+
+- **None.** Slice 2a's build is identical to production's (design D15 item 5, §6.5): it is merged with no version bump, not deployed and not soaked, and it does not hold slice 3's deploy. Its commits reach production with slice 3.
+- **Slice 2's soak at slice 2a's start and handoff, 2026-12-08: open.** The first full working day is Wednesday 2026-12-09. The session cannot read Honeybadger, so the fault list stands as the engineer last reported it (*Slice 2's deploy*, check 5: no fault of any kind).
