@@ -178,6 +178,10 @@ Each was broken on purpose and went red: the week view's `[events]` binding, `ng
 - **Two rehearsal gaps** go to slice 2's plan (design K7, v8): `--from` with `--skip-build`, and no check that the app boots after the swap.
 - **`cypress/e2e/floorplan-list/floorplan-list.cy.ts` races the order page's layout.** Within about a second of opening the order, content above the floor-plan card grows by 227 px and pushes the card to 886–974 px, below the 720 px viewport of the page's `overflow-y: auto` container. Cypress counts an element outside a scrolling ancestor's bounds as hidden, so each `should('be.visible')` on the card (`:81`, `:134`, `:147`) passes only if it runs before the shift. Run alone, the spec failed in 4 of 8 runs on Angular 20 and 4 of 8 on an Angular 19 dev server from `a0aee685`, with the same settled layout on both. It is not an upgrade regression. Slice 1's full run lost the race once (`:147`); earlier full runs won it. Found by slice 1's final checks.
 
+## Found, not fixed (slice 2)
+
+- **insgt-api's `config/initializers/cors.rb:25–26` still allows two `.local` origins the ops dev server no longer answers**, `arboghast.local:4300` and `morrigan.local:4300` (`538bf1eb`, 2023-04-06). Since slice 2 the dev server runs on `@angular/build` with Vite's default host check, which answers only IP addresses, `localhost` and `*.localhost`; a request for either name gets 403. The engineer answered that neither needs to reach it.
+
 ## The baseline window (slice 0)
 
 Starts at the first production hour the handler is live, and only once post-deploy check 3 has shown exactly one notice. The engineer records here the deploy's `release=<epoch>` line and that hour. The error classes seen from then until slice 1 deploys are the Angular 19 baseline (D15).
