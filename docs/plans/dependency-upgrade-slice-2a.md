@@ -147,7 +147,7 @@ No Vitest or Cypress spec is added: the slice changes no runtime code, and its p
 | A1 | `--print-config` equal for three paths; processor named after | check | three empty diffs; `processor` in the "after" `.ts` output (rule: D9 v7, the proof of equivalence OD18 named) |
 | A2 | Lint 0 over 945 / 242; three planted fail, before and after | check | the json count; `E/06` and the run at HEAD (rule: K1) |
 | A3 | 839 and 1102 with each rule on | check | two runs on a copy at the final HEAD (rule: K1 v7 and v10, the recorded counts) |
-| A4 | No `eslintrc` left | check | `git grep -n -F eslintrc`: the assessment document, the lock's `@eslint/eslintrc` entries, `.claude/skills/insgt-ops-angular-developer/SKILL.md:207` until the engineer approves S6's draft, and `eslint.config.js:11`, the `linterOptions` comment of Gap 3, which names the legacy file to say what it reported (*plan change after approval*, below) (rule: K1, the lint check, with Trap 6) |
+| A4 | No `eslintrc` left | check | `git grep -n -F eslintrc`: the assessment document, the lock's `@eslint/eslintrc` entries, `.claude/skills/insgt-ops-angular-developer/SKILL.md:207` until the engineer approves S6's draft, and the `linterOptions` comment of Gap 3 (`eslint.config.js:11` at commit 2, `:13` from commit 6, which adds two comment lines above it), which names the legacy file to say what it reported (*plan change after approval*, below) (rule: K1, the lint check, with Trap 6) |
 | A5 | Unit, build, Cypress | check | 654; exit 0 with 10 warnings; 67 specs and 496 tests under K1 v10 (rule: K1) |
 | A6 | K2, K3, K4 | check | as recorded; `package.json` and the lock unchanged (`git diff --stat <base>..HEAD -- package.json package-lock.json` empty). No package is added, so the package proofs and K8 do not apply (Q1) (rule: K2–K4) |
 | A7 | The two builds are equal | check | `S/tools/compare-dist.sh` output (rule: D15 item 5) |
@@ -200,7 +200,7 @@ Expectations for the checks at HEAD, written now: 16, 4 and 4 rules; 945 and 242
 
 ### Plan change after approval, 2026-12-08
 
-- **A4's expected list gains `eslint.config.js:11`.** The `linterOptions` comment that Gap 3 approved says what `.eslintrc.json` reported, so Acceptance 4's grep finds it. The plan named the comment but not this effect. The comment stays as written; the row now names the line. No requirement or proof type changes.
+- **A4's expected list gains the `linterOptions` comment** (`eslint.config.js:11`; `:13` after review round 1's commit 6). The `linterOptions` comment that Gap 3 approved says what `.eslintrc.json` reported, so Acceptance 4's grep finds it. The plan named the comment but not this effect. The comment stays as written; the row now names the line. No requirement or proof type changes.
 
 - **Review round 1, finding C1 (Claude):** the check rows that named no rule now cite one (S3, A1–A4, A6–A8, B1–B6). No requirement, proof type or expected value changes.
 
