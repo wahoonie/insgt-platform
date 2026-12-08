@@ -139,25 +139,25 @@ No Vitest or Cypress spec is added: the slice changes no runtime code, and its p
 | :-- | :-- | :-- | :-- |
 | S1 | Conversion, legacy file deleted in the same commit | check | `git show --stat` of commit 2; A1, A2 (rule: the build's lint check) |
 | S2 | Comments carried with their rules | check | commit 2's diff carries every legacy comment line word for word; at HEAD `git grep -n -E "§1.3|D9 and D18|carry no type suffix" -- eslint.config.js` prints three lines (rule: lint check) |
-| S3 | `angular.json` only if needed | check | `git diff --stat <base>..HEAD -- angular.json` empty (F2) |
+| S3 | `angular.json` only if needed | check | `git diff --stat <base>..HEAD -- angular.json` empty (F2) (rule: K1, the lint check, which reads the target) |
 | S4 | knip entries | check | `npm run knip` output equal to `E/13` (rule: the repo's own check) |
 | S5 | D15 item 5's test, and its `UNVERIFIED` | check | A7 (rule: design D15 item 5) |
 | S6 | Write-back: `CLAUDE.md:36`, the notes, the skill line as a draft | document | commit 4; the platform write-back commit; the draft in the final report |
-| A1 | `--print-config` equal for three paths; processor named after | check | three empty diffs; `processor` in the "after" `.ts` output |
-| A2 | Lint 0 over 945 / 242; three planted fail, before and after | check | the json count; `E/06` and the run at HEAD |
-| A3 | 839 and 1102 with each rule on | check | two runs on a copy at the final HEAD |
-| A4 | No `eslintrc` left | check | `git grep -n -F eslintrc`: the assessment document, the lock's `@eslint/eslintrc` entries, `.claude/skills/insgt-ops-angular-developer/SKILL.md:207` until the engineer approves S6's draft, and `eslint.config.js:11`, the `linterOptions` comment of Gap 3, which names the legacy file to say what it reported (*plan change after approval*, below) |
+| A1 | `--print-config` equal for three paths; processor named after | check | three empty diffs; `processor` in the "after" `.ts` output (rule: D9 v7, the proof of equivalence OD18 named) |
+| A2 | Lint 0 over 945 / 242; three planted fail, before and after | check | the json count; `E/06` and the run at HEAD (rule: K1) |
+| A3 | 839 and 1102 with each rule on | check | two runs on a copy at the final HEAD (rule: K1 v7 and v10, the recorded counts) |
+| A4 | No `eslintrc` left | check | `git grep -n -F eslintrc`: the assessment document, the lock's `@eslint/eslintrc` entries, `.claude/skills/insgt-ops-angular-developer/SKILL.md:207` until the engineer approves S6's draft, and `eslint.config.js:11`, the `linterOptions` comment of Gap 3, which names the legacy file to say what it reported (*plan change after approval*, below) (rule: K1, the lint check, with Trap 6) |
 | A5 | Unit, build, Cypress | check | 654; exit 0 with 10 warnings; 67 specs and 496 tests under K1 v10 (rule: K1) |
-| A6 | K2, K3, K4 | check | as recorded; `package.json` and the lock unchanged (`git diff --stat <base>..HEAD -- package.json package-lock.json` empty). No package is added, so the package proofs and K8 do not apply (Q1) |
-| A7 | The two builds are equal | check | `S/tools/compare-dist.sh` output |
-| A8 | No file under `src` or `cypress` | check | `git diff --stat <base>..HEAD -- src cypress` empty |
+| A6 | K2, K3, K4 | check | as recorded; `package.json` and the lock unchanged (`git diff --stat <base>..HEAD -- package.json package-lock.json` empty). No package is added, so the package proofs and K8 do not apply (Q1) (rule: K2–K4) |
+| A7 | The two builds are equal | check | `S/tools/compare-dist.sh` output (rule: D15 item 5) |
+| A8 | No file under `src` or `cypress` | check | `git diff --stat <base>..HEAD -- src cypress` empty (rule: D15 item 5, no runtime code) |
 | A9 | K6 | engineer | A7's output as the evidence; `http://localhost:4300/#/map` if A7 fails |
-| B1 | Inline template linted | check | the third planted violation; break (ii) |
-| B2 | Every file examined | check | the json count; break (i) |
-| B3 | No leftover legacy file | check | A4 |
-| B4 | Rule-on counts | check | A3 |
-| B5 | Nothing newly linted or ignored | check | the count, and `--print-config` on a path under `src` succeeding |
-| B6 | Unused-disable reporting off | check | `linterOptions.reportUnusedDisableDirectives: 0` in the "after" output |
+| B1 | Inline template linted | check | the third planted violation; break (ii) (rule: K1) |
+| B2 | Every file examined | check | the json count; break (i) (rule: K1) |
+| B3 | No leftover legacy file | check | A4 (rule: K1, the lint check, with Trap 6) |
+| B4 | Rule-on counts | check | A3 (rule: K1) |
+| B5 | Nothing newly linted or ignored | check | the count, and `--print-config` on a path under `src` succeeding (rule: K1) |
+| B6 | Unused-disable reporting off | check | `linterOptions.reportUnusedDisableDirectives: 0` in the "after" output (rule: K1) |
 
 6 Scope items, 9 Acceptance lines and 6 boundary cases: 21 rows.
 
@@ -196,6 +196,8 @@ Expectations for the checks at HEAD, written now: 16, 4 and 4 rules; 945 and 242
 ### Plan change after approval, 2026-12-08
 
 - **A4's expected list gains `eslint.config.js:11`.** The `linterOptions` comment that Gap 3 approved says what `.eslintrc.json` reported, so Acceptance 4's grep finds it. The plan named the comment but not this effect. The comment stays as written; the row now names the line. No requirement or proof type changes.
+
+- **Review round 1, finding C1 (Claude):** the check rows that named no rule now cite one (S3, A1–A4, A6–A8, B1–B6). No requirement, proof type or expected value changes.
 
 ### Unverified
 
