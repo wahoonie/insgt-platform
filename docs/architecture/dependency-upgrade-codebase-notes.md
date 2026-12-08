@@ -51,6 +51,53 @@ Angular 20.3.35. Counted the same way as slice 0's.
 | `package.json` `overrides` | `@types/node`, and `@angular/build` → `vitest: "4.1.10"`; the `vite` pin and the `ng2-file-upload` entry are gone (`CLAUDE.md` Trap 8) | `3e69519e`, `4c4de39b` |
 | `CLAUDE.md` Architecture and Trap 8; `DEPLOY.md:35` | Angular 20.3.35; the vitest entry; the `application` builder's flat output | `cec9920a` |
 
+## Baselines slice 3 reproduces (slice 2, insgt-ops `edbac34a`, 2026-12-08)
+
+Angular 21.2.26, built by `@angular/build` 21.2.31. Counted the same way as slice 1's.
+
+| Check | Command | Recorded |
+| :-- | :-- | :-- |
+| Lint | `npm run lint` | exit 0, **0 findings**, **945 `.ts`, 242 `.html`**. `prefer-inject` and `prefer-control-flow` are `"off"` (`.eslintrc.json:45–48`, `:69–73`; design §1.3, D9). With `prefer-control-flow` on, **1102 findings**: a record for slice 10, not a baseline |
+| Lint can fail | the planted pair, on an rsync copy | exit 1, both named |
+| Unit | `npm run test` | 44 files, **654 tests**, exit 0 |
+| Production build | `npm run build:prod` | exit 0; **initial total 2.77 MB raw**, 595.78 kB transfer; **10 warnings**, the same three budget warnings and seven `is not ESM` warnings |
+| Cypress | `xvfb-run -a npm run test:e2e` against `bin/dev api ops sidekiq` | exit 1: 67 specs, **496 tests, 495 passing**, 19 min 8 s. The failure, `floorplan-list.cy.ts:81`, is the recorded race (*Found, not fixed (slice 1)*): run alone 8 times, 4 passed and every failure was at a race line with the recorded text (design K1, v10). Every other spec passes |
+| K2 | `npm ls --all`; a non-forced reinstall; `npm ci` on an rsync copy | all exit 0, no `invalid` or `missing`; the lock (`674859946f…`) is byte-identical after the reinstall and after `npm ci` |
+| K3 | `ls dist`, and the unhashed-file `find` with `-regextype posix-basic` | unchanged from slice 1: the four control files at the root, no `dist/browser/`, no inline `<script>`, one inline handler (`onload="this.media='all'"`), 9 unhashed files (the 4 `CONTROL` and 5 `UNHASHED` of `scripts/deploy.sh`). `ng-version` `21.2.26` is in a `chunk-*.js`, not in `main-*.js` |
+| K4 | `overrides` removed on a copy | `ERESOLVE`, exit 1: vitest against the root's `@types/node@12`. `@types/node` is the one entry |
+| K7 | `node scripts/rehearse-update.mjs --from bf42c287`; `… error-report` | 3 passing: reload 40 s, open tab 302 s, reverse 302 s; `build a: bf42c287…`; error report 8 of 8 |
+| K8 | the dated list against `bf42c287`'s lock | 160 entries added or changed (139 names), none published after 2026-11-30; the newest is `jose` 6.2.19, 2026-11-30T18:06Z |
+
+2.77 MB replaces 2.74 MB as the number K3 reports against.
+
+## What slice 2 changed in insgt-ops (lines at `edbac34a`)
+
+| Where | What | Commit |
+| :-- | :-- | :-- |
+| `scripts/rehearse-update.mjs:265–267` | `--skip-build` refused with `--from` or `--patch` (slice 1 review, finding 1) | `03332b8c` |
+| `cypress/rehearsal/service-worker-update.cy.ts:24–25,76–78` | `expectAppBooted`: the sign-in page's `app-page-header` with "Sign in", after every swap (`:93`, `:108`, `:123`) (slice 1 review, finding 2) | `03332b8c` |
+| `src/app/app.component.ts:47,52` | `@HostListener('window:resize')` and `('window:orientationchange')` without `['$event']`: Angular 21's host-binding type check fails the build on it (TS2554) | `4f25bcda` |
+| `.eslintrc.json:69–73` | `prefer-control-flow` off until slice 10, with a comment citing D9 and D18 | `efd589a1` |
+| `src/main.ts:1,11` | `provideZoneChangeDetection()` in `bootstrapModule`'s `applicationProviders`, by `bootstrap-options-migration`, formatting as written | `b852fc7b` |
+| `tsconfig.json` | the `lib` block (`es2018`, `dom`) removed by `update-typescript-lib`; `target` ES2022 supplies the default | `b852fc7b` |
+| `package.json` `overrides` | `@types/node` only; the `@angular/build` → `vitest` entry is gone (D21) | `57cdb98c` |
+| `src/app/app.module.ts:6,69–74` | `OVERLAY_DEFAULT_CONFIG` with `usePopover: false`, with its comment (design §1.3) | `58c93644` |
+| `cypress/e2e/listings/listing-suppression.cy.ts:111–114` | no `.cdk-overlay-popover` while the suppress dialog is open (B1) | `58c93644` |
+| `angular.json:18,92,103`; `package.json:81` | `@angular/build:application`, `:dev-server`, `:extract-i18n`; `@angular/build` `^21.2.31` in `devDependencies`, `@angular-devkit/build-angular` gone; `package.json` has no final newline, as the migration wrote it | `f69e450a` |
+| `package.json:8` | `start` without `--disable-host-check`. `/workspace/Procfile.dev:19` (untracked, hand-maintained) the same | `23e06d09` |
+| `CLAUDE.md` Architecture, Trap 8 and the review trigger | Angular 21.2.26; the vitest entry gone and the builder package; "Angular 21 → 22" | `0dfbc6bc` |
+| `vitest.config.mts:4–5` | names `@angular/build:application` (slice 2 review, round 1) | `edbac34a` |
+
+## The control-flow migration's result (slice 2, for slice 10)
+
+Slice 2's `ng update` ran `@angular/core`'s `control-flow-migration` (trial 2, and the real run on 2026-12-08), and the slice dropped its commit whole (design D18; slice 2 plan, F5). What it did, for slice 10:
+
+- **162 files**: 148 `.html` and 14 `.ts`, +8283 −6587. The saved commit is not durable: it was `/tmp/slice-dependency-upgrade-slice-2/evidence/0001-angular-core-migration-control-flow-migration.patch`, 877068 bytes, from dropped commit `18e9cc39`.
+- **1102 `prefer-control-flow` findings** with the rule on, at `efd589a1` and at the final HEAD, all that rule. A file count is not the same thing: one template can hold many findings.
+- **Two errors**, verbatim (paths relative to the repo):
+  - `src/app/scheduler/map/scheduler-map.component.html` — "parse: Error: The migration resulted in invalid HTML for src/app/scheduler/map/scheduler-map.component.ts. Please check the template for valid HTML structures and run the migration again."
+  - `src/app/shared/ui/buttons/fab-button.component.html` — "template: Error: A duplicate ng-template name "#duoToneIcon" was found. The control flow migration requires unique ng-template names within a component."
+
 ## The lockfile (slice 0)
 
 - `npm ci` refused the lock at `9e98c73e` (`EUSAGE`, not in sync): 38 entries missing and `brace-expansion@5.0.4` too old. The repair, `npm install --no-audit --no-fund --before=2026-11-24T00:00:00Z`, added the seven `@typescript-eslint/*@8.74.0` packages and their dependencies, `vitest/node_modules/esbuild@0.28.2` with 26 platform packages, raised `brace-expansion` to 5.1.0 and set the root version to 9.69.0. `package.json` was not touched. Commit `60bd2db0`.
@@ -140,9 +187,18 @@ What the rehearsal needs from Cypress, each learned from a failed run:
 - **Red, at `f1e0f168` on Angular 19:** `--alias b=a` turns the forward cases red (no `reloading` entry), and `--alias a=b` the reverse case (no page loaded within 7 min).
 - **The worker at 20.3.35.** `handleFetch`'s `assignVersion` call is at `ngsw-worker.js:1841`, `assignVersion` at `:1938–1991`, `notifyClientsAboutVersionDetected` at `:2192–2205`, `notifyClientsAboutVersionReady` at `:2206–2225`, and `debugState` at `:2232`. The debug text is unchanged from 19.2.19 (slice 1 plan, F17). The spec's comment (`service-worker-update.cy.ts:128`) still cites 19.2.19's `:1825–1855`. The open-tab and reverse cases pass on 20's worker; the mapping rule above was not re-read at 20.3.35.
 
+### Slice 2: the two review findings, and Angular 21 (`03332b8c`; lines at `edbac34a`)
+
+- **`--skip-build` with `--from` or `--patch` is refused** (`scripts/rehearse-update.mjs:265–267`), so slice 1's finding 1 is closed. The bullet above describing the reuse is history.
+- **Every case now shows that the app booted** after each swap (`expectAppBooted`, `cypress/rehearsal/service-worker-update.cy.ts:76`). It waits for the sign-in page's header, which the worker's `index.html` alone never renders. That closes slice 1's finding 2.
+- **Proven on Angular 20 before any `ng update`.** Without the refusal, `--skip-build` with `--from` or `--patch` ran Cypress on whatever builds were there (exit 3). With it, the command exits 2 before Cypress starts. With `src/main.ts` broken by `--patch`, the forward cases go red at "Sign in" only, and the reverse case at "worker controlling the page", because B never registers a worker.
+- **Results at slice 2's final HEAD `edbac34a`**, with A built from `bf42c287` (production's Angular 20 build): 3 passing (reload 40 s, open tab 302 s, reverse 302 s). The update log ran `85209616…` → `056d5d37…` (navigation, then idle) and back (idle). The error report: 8 of 8.
+- **The worker at 21.2.26:** the spec's comment (`:138–140`) now names `handleFetch` and `assignVersion` in place of 19.2.19's line numbers. The rehearsal passes on 21's worker, so the debug text it parses still reads; it was not diffed against 20.3.35.
+
 ## Icons under angular-fontawesome 3 (slice 1)
 
 - **A missing icon throws on every change detection.** `fa-icon` renders through `renderedIconHTML`, a `computed` (`node_modules/@fortawesome/angular-fontawesome/fesm2022/angular-fontawesome.mjs:293`, 3.0.0). An undefined icon throws inside it (`faWarnIfIconSpecMissing`, `:93`), and so does a name the library lacks (`findIconDefinition`, `:329`). The `computed` caches the error and rethrows it on every read, so the rest of the view stops updating. 1.0 threw once, in `ngOnChanges`. The undefined `faPen` behind `user-account-list.html:50` (from `b0522e77`, 2026-08-24, to slice 1's `beda84aa`) emptied the teams table this way.
+- *Slice 2:* **angular-fontawesome 4.0.0 handles a missing icon the same way.** With Angular 21's `debugName` arguments set aside, its `fesm2022/angular-fontawesome.mjs` differs from 3.0.0's in two lines, both error strings in `fa-layers-counter` and `fa-layers-text`. `renderedIconHTML` (`:293`), `faWarnIfIconSpecMissing` (`:93`) and `findIconDefinition` (`:329`) are unchanged. Slice 2 changes no icon or template.
 - **The library** is what `src/app/core/icons/icon.module.ts` registers: 312 names and aliases at `77979767`.
 - **Where a name comes from**, each checked at `77979767` (slice 1 review; paths under `src/app/`):
   - literal arrays in templates, and the seven literal names inside template ternaries;
@@ -175,8 +231,10 @@ Each was broken on purpose and went red: the week view's `[events]` binding, `ng
 
 - **`[spin]="true"` on four `fa-icon`s does nothing** (`src/app/features/listings/components/listing-description/listing-description.html:32,133`, `src/app/shared/orders/order-status.component.html:2,7`). Neither angular-fontawesome 1.0 nor 3.0 has a `spin` input; `animation="spin"` is the input. Production's "Importing" cog and the listing description's sync icon have not spun since at least `a0aee685`. The build does not report the binding, because basic template type-checking skips embedded views. Found by slice 1's review.
 - **`DEPLOY.md`'s unhashed-file `find` lists every file under GNU find 4.10**, whose default emacs regex has no `\{8\}` (182 files at slice 1). The Mac's BSD find, the shell's bfs and `-regextype posix-basic` give the nine. Design K3, v8.
-- **Two rehearsal gaps** go to slice 2's plan (design K7, v8): `--from` with `--skip-build`, and no check that the app boots after the swap.
+- **Two rehearsal gaps** go to slice 2's plan (design K7, v8): `--from` with `--skip-build`, and no check that the app boots after the swap. *Slice 2:* both fixed in `03332b8c` (*The K7 rehearsal*).
 - **`cypress/e2e/floorplan-list/floorplan-list.cy.ts` races the order page's layout.** Within about a second of opening the order, content above the floor-plan card grows by 227 px and pushes the card to 886–974 px, below the 720 px viewport of the page's `overflow-y: auto` container. Cypress counts an element outside a scrolling ancestor's bounds as hidden, so each `should('be.visible')` on the card (`:81`, `:134`, `:147`) passes only if it runs before the shift. Run alone, the spec failed in 4 of 8 runs on Angular 20 and 4 of 8 on an Angular 19 dev server from `a0aee685`, with the same settled layout on both. It is not an upgrade regression. Slice 1's full run lost the race once (`:147`); earlier full runs won it. Found by slice 1's final checks.
+  - *How slice 1 measured it:* `xvfb-run -a npx cypress run --browser electron --spec cypress/e2e/floorplan-list/floorplan-list.cy.ts`, 8 times against `bin/dev` on port 4300, no retries. Cypress's text for a lost race: "Timed out retrying after 4000ms: expected '<div.app-card.ng-star-inserted>' to be 'visible'" / "This element `<div.app-card.ng-star-inserted>` is not visible because its content is being clipped by one of its parent elements, which has a CSS property of overflow: `hidden`, `clip`, `scroll` or `auto`".
+  - *Slice 2, Angular 21 at `0dfbc6bc`:* the full run lost it at `:81`, and one re-run alone lost it at `:134`. Then, alone 8 times the same way: 4 passed. Runs 1 and 5 failed at `:134` and runs 2 and 4 at `:147`, each with that text. At the final HEAD `edbac34a`, the full run lost it at `:81` again; alone 8 times, 4 passed, and runs 1 and 4 failed at `:134`, run 2 at `:147` and run 7 at `:81`, each with that text. Design K1, v10, reads the race this way for later slices, and the floor-plan list joined slice 2's K6 list.
 
 ## Found, not fixed (slice 2)
 
@@ -218,3 +276,4 @@ Starts at the first production hour the handler is live, and only once post-depl
 - **Post-deploy checks (slice 1 plan, *Post-deploy verification*): not yet recorded.** 1, `ng-version` `20.3.35` in a production tab; 2, the update log's `reloading` entry with `toHash` equal to `/ngsw/state`'s latest manifest hash; 3, `ngsw.json` `no-cache`; 4, the watch items exercised on purpose (icons on a menu button and the headshot dialog, map markers, a QR code dialog, the tag-photo ng-select, one upload); 5, Honeybadger, and whether a notice raised by app code has arrived.
 - **Soak (design D15 item 3): not yet recorded.** The deploy came after most of Monday's working day, so the first full working day is Tuesday 2026-12-08. A fault outside the baseline holds slice 2's deploy.
 - **Production's commit for K7's `--from` is now `bf42c287`**, an Angular 20.3.35 build.
+- **At slice 2's handoff, 2026-12-08:** the post-deploy checks, the closing fault list and the soak are still not recorded (slice 2's Q9). They gate slice 2's deploy.
