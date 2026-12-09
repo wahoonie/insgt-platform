@@ -3,7 +3,7 @@
 **Prompt:** `docs/plans/dependency-upgrade-slice-3-prompt.md` (platform `23307d1`). **Contract:** `docs/architecture/dependency-upgrade.md` v12 and its codebase notes.
 **Repos:** insgt-ops `chore/dependency-upgrade-slice-3`, base `4525d342` (empty status at the cut). Platform `docs/dependency-upgrade-slice-3`, base `435f51c6` (empty status at the cut).
 **Gates:** after plan, after verification. **Slice character:** visible or computed values. No plan review: the gate table gives this row none.
-**Status:** approved at the plan gate on 2026-12-09, with the engineer's answers and six conditions, all folded in (*Answers at the plan gate*). Q1 (a): the calendar moves first, in slice 2b on Angular 21. Slice 3 is re-cut from 2b's HEAD once 2b passes its verification gate. Q12 and Q13 are open.
+**Status:** approved at the plan gate on 2026-12-09, with the engineer's answers and six conditions, all folded in (*Answers at the plan gate*). Q1 (a): the calendar moves first, in slice 2b on Angular 21. Slice 3 is re-cut from 2b's HEAD once 2b passes its verification gate. Q12 and Q13 were answered after the gate (2026-12-09): the host has Node 22.23.5, and U3 is dropped.
 
 Evidence: `/tmp/slice-dependency-upgrade-slice-3/evidence/` (Phase 0) and the session scratchpad `/tmp/claude-1000/s/239817559545/scratchpad/` (`trial-NN-*.txt`, the trial copy `trial/`, `k8-dated-list.tsv`, the `npm pack` extracts in `packs/`, and `exp/` for the conditions' runs). The trial copy is an rsync of insgt-ops at `4525d342`, committed there as `a4e85bd`. Cutoff `2026-12-02T10:00:00Z`.
 
@@ -30,7 +30,7 @@ As the prompt states them, Scope 1–6 and Out of scope 1–7. One collision: Ou
     - Run 2: 499 of 500, the race at `:147` only (`evidence/11`).
     - The 8-run reading: 3 of 8 pass, and every failure carries the clipped text, so this is the race under K1 v10 (`evidence/race-base`).
     - Run 1's timeouts are reported, not explained: the API log shows a gap at 13:45, and `memory.events` shows `oom_kill 0`.
-- **P4.** The host's `node -v` is the engineer's to give (Q12). The gate answer held a placeholder, so it is still open. It is needed before slice 3's verification gate.
+- **P4.** The host's `node -v`, in its insgt-ops folder, prints `v22.23.5` (the engineer, 2026-12-09, Q12). That meets 22.22.3 or later (§3.1, D19). The handoff's command block checks it again.
 
 ### Fresh facts the plan rests on
 
@@ -134,12 +134,12 @@ As the prompt states them, Scope 1–6 and Out of scope 1–7. One collision: Ou
   - build exit 0, 2.82 MB, 10 warnings;
   - unit 654 (`trial-18` to `22`).
 
-  **The final set (Q5)** leaves `noUncheckedSideEffectImports` unset, so TypeScript 6's `true` applies. On it: `tsc` on the app and on Cypress exit 0, and the build exits 0 at 2.82 MB with the same 10 warnings (`exp/e2-*`). Lint ran on U2's tree, which also lacks the option, with 0 findings (F20). The option is a compiler diagnostic, not a lint rule.
+  **The final set (Q5)** leaves `noUncheckedSideEffectImports` unset, so TypeScript 6's `true` applies. On it: `tsc` on the app and on Cypress exit 0, and the build exits 0 at 2.82 MB with the same 10 warnings (`exp/e2-*`). Those runs still had `types: ["*"]` at the root, which reaches only ESLint's program: the app sets `types: []` and Cypress `["cypress"]`. With Q13 the final set is U2's tree, without `types` and without the option, and lint there gives 0 findings (F20).
 - **F20 — What U3 changes (`types: ["*"]`).**
   - Lint on U2's tree, without `types` and without `noUncheckedSideEffectImports`: exit 0, 0 findings, 945 `.ts` / 242 `.html` (`exp/e3-lint.*`). So U3 does not fold into U2.
   - What U3 changes is the program ESLint builds from `tsconfig.json` (`eslint.config.js:55`). `tsc -p tsconfig.json --listFilesOnly` lists 2186 files without it and 2261 with it. The 75 extra files are the declarations of 14 transitive `@types` packages: `aws-lambda` (62 files), `body-parser`, `connect`, `esrecurse`, `estree`, `gensync`, `http-errors`, `jsesc`, `json-schema`, `qs`, `range-parser`, `retry`, `send`, `tmp` (`exp/u3-files-*.txt`). Neither `src` nor `cypress` imports any of them (a `git grep` printed nothing).
   - That program has the same 6 errors with and without it, all in spec files: `account.reducers.spec.ts:497,499`, `account-list-url.spec.ts:314`, `user-directory.reducer.spec.ts:66` and `daily-tasks-video.spec.ts:11,42`. TypeScript 5.9 reports the same six on the base (`exp/base-tsc-root.txt`), beside 34 errors in `node_modules` declarations that the trial's `skipLibCheck` hides. No script type-checks that program, and Vitest does not type-check. They are recorded, not fixed (Out of scope 4).
-  - So U3 changes no finding and no error. **Q13.**
+  - So U3 changes no finding and no error. **Q13, answered:** U3 and its commit are dropped, and TypeScript 6's default `[]` stands. The six spec errors join the codebase notes' *Found, not fixed* list at write-back, because nothing type-checks specs and no gate sees them.
 
 ### What the survey changes
 
@@ -181,7 +181,7 @@ Every entry was seven days old by 2026-12-09T09:54Z (K8). The release notes agai
 | `strict` | false → true | unset; 2041 errors (F4) | `"strict": false` in `tsconfig.json`, before the update |
 | `noUncheckedSideEffectImports` | false → true | unset; no errors either way (F19) | not set: TypeScript 6's `true` is taken (Q5's answer). It gives no error in the app, Cypress or the build, so by Gap 8's reasoning the default stands |
 | `rootDir` | inferred → the tsconfig's directory | Cypress: 59 TS6059; app: none (F4) | `"rootDir": ".."` in `cypress/tsconfig.json`, before the update; a no-op on 5.9, which infers the same root |
-| `types` | every `@types` → `[]` | the app sets `[]` and Cypress `["cypress"]`; the root is read by ESLint's typed program (`eslint.config.js:55`) | `"types": ["*"]` in `tsconfig.json`, after the update (TS 6 only); restores 5.9's program for lint. It changes no finding (F20, Q13) |
+| `types` | every `@types` → `[]` | the app sets `[]` and Cypress `["cypress"]`; the root is read by ESLint's typed program (`eslint.config.js:55`) | not set: TypeScript 6's `[]` is taken (Q13's answer). Restoring 5.9's program with `["*"]` changes no lint finding and no type error (F20) |
 | `baseUrl` | deprecated (TS5101) | `"./"`; Cypress's preprocessor needs it (F4) | kept, with `"ignoreDeprecations": "6.0"` in `tsconfig.json`. 5.9 rejects the value, so it lands in the update commit. It is the only option the setting silences (F4) |
 | `libReplacement` | true → false | no `@typescript/lib-*` installed | not set: it has nothing to act on |
 | `module`, `target`, `esModuleInterop` | new defaults; interop can no longer be false | set explicitly (`es2020`, `ES2022`, `true`) | nothing |
@@ -257,13 +257,12 @@ Written for Q1 (a), as answered: slice 3 is re-cut from slice 2b's HEAD once 2b 
 | :-- | :-- | :-- |
 | U1 | TS 5.9-valid defaults | `tsconfig.json` `strict: false`; `cypress/tsconfig.json` `rootDir: ".."`; `src/tsconfig.app.json` `angularCompilerOptions.strictTemplates: false`. Checks: lint 0, unit 654, `CI=true npm run build:prod` exit 0, and the production `dist/` listed and hashed equal to the base build's (a no-op on 21) |
 | U2 | Angular 22 | The command below; the guards; the fold; the two hand edits (`ignoreDeprecations: "6.0"`; the narrow migration's block removed), named in the commit body (Q4); the lock and `package.json` hashes compared; the reinstall; `npm ls --all`; lint, unit, build; B1's count |
-| U3 | `types` | `"types": ["*"]` in `tsconfig.json`. Lint 0 over 945 / 242; build. It changes no finding or error (F20); whether it stays is Q13 |
 | U4 | Chunk names (Q2 (i-a)) | `build:prod` as D-d. K3's `find` lists only `CONTROL`/`UNHASHED` files; `DEPLOY.md:152`'s grep finds three chunks; D-d's `git grep` re-run |
 | U5 | angular-eslint 22's lists | The `.ts` list gains `prefer-on-push-component-change-detection: 'error'`, which is upstream's word for word. A local `'off'` line with a comment citing §1.3 and D9 sits beside `prefer-inject`'s. Both source comments move to `angular-eslint` 22.8.0, `dist/configs/ts-recommended.js` / `template-recommended.js`. Checks: A5's comparisons; lint 0; before the `'off'` line, the count with the rule on (201) |
 | U6 | Docs | `insgt-ops/CLAUDE.md`: the Architecture line (22.3.2), Trap 8's vitest range (F15), a Trap for D-d, and the "Angular 21 → 22" note |
 | — | `Procfile.dev` (Q3, answered yes) | `/workspace/Procfile.dev:19` becomes `ops: cd apps/insgt-ops && PORT=4300 exec ./node_modules/.bin/ng serve --host 0.0.0.0 --port 4300`. Gitignored, in no commit, edited and reported as slice 2 did. Then `bin/dev api ops sidekiq` serves ops on 4300. Because the file is untracked, the line and its reason (F10) are recorded in `docs/local-development.md`, the tracked description of `Procfile.dev`, in a platform commit (the engineer's condition 6) |
 
-After U2–U5: `git status --short package-lock.json`, lint, unit and build. Cypress, K3, K7, `error-report` and K8 run at the final HEAD.
+After U2, U4 and U5: `git status --short package-lock.json`, lint, unit and build. U3 was dropped (Q13); the numbers are kept so that the units match the plan's history. Cypress, K3, K7, `error-report` and K8 run at the final HEAD.
 
 ### Spec plan — boundary cases by name
 
@@ -306,7 +305,7 @@ Sources:
 
 | Step | Mark | Evidence |
 | :-- | :-- | :-- |
-| Node ≥ 22.22.3 | not applicable here; the host's | Q12, D19 |
+| Node ≥ 22.22.3 | not applicable in the repo; the host has 22.23.5 | Q12, D19 |
 | TypeScript 6.0 | done by schematic, settings by hand | F1; Gap 3 |
 | OnPush by default; `Eager` where unset | done by schematic | F3; B1 |
 | OnPush default and `?.` → `undefined`, for libraries compiled before 22 | not applicable: the linker keeps such a library's components Eager and keeps `null` for `?.` | `@angular/compiler-cli` 22.3.2, `bundles/chunk-BKQXESAJ.js`. `:720` sets `hasOnPushByDefault` only for major ≥ 22, and `:825` falls back to `Eager` without it. `legacyOptionalChaining: major < 22` is at `:815` for components and `:570` for directives |
@@ -332,18 +331,19 @@ insgt-ops, branch `chore/dependency-upgrade-slice-3`, re-cut from slice 2b's HEA
 
 1. `build: pin the typescript and template defaults angular 22 changes` (U1; S3, S5).
 2. `build: upgrade angular to 22` (U2; S1, S2, S5, B1). A Tier 3 body names its two hand edits and why the commit cannot build without them (Q4, answered).
-3. `build: restore typescript 5's global types for the lint program` (U3; S3).
-4. `build: keep chunk names inside the hashed-file pattern` (U4; A4).
-5. `build: take angular-eslint 22's recommended lists` (U5; S4, A5).
-6. `docs: record angular 22 in the repo instructions` (U6; S6).
+3. `build: keep chunk names inside the hashed-file pattern` (U4; A4).
+4. `build: take angular-eslint 22's recommended lists` (U5; S4, A5).
+5. `docs: record angular 22 in the repo instructions` (U6; S6).
+
+U3's commit, `build: restore typescript 5's global types for the lint program`, was dropped by Q13.
 
 Platform repo, on `docs/dependency-upgrade-slice-3`:
 - this plan, as approved with the conditions folded in (the prompt is already `23307d1`);
-- before slice 2b starts, the design amendment for Q1 (a), committed with 2b's prompt: D7 moved to slice 2b, §3.2's calendar row corrected (F5), a slice-table row for 2b, and slice 3 re-cut from 2b's HEAD after 2b's verification gate. That last item departs from D15 item 1, which branches the next slice from the merge; the engineer decided it at this gate;
+- before slice 2b starts, the design amendment for Q1 (a), v13, committed with 2b's prompt: D7 moved to slice 2b, §3.2's calendar row corrected (F5), a slice-table row for 2b, and slice 3 re-cut from 2b's HEAD after 2b's verification gate. That last item departs from D15 item 1, which branches the next slice from the merge; the engineer decided it at this gate;
 - the codebase notes' fault list at the slice's start, if anything new;
 - `docs: record insgt-ops on angular 22`, the `CLAUDE.md` cell;
 - `docs: record the ops dev server's port line`, in `docs/local-development.md` (Q3, condition 6);
-- slice 3's design amendment with the codebase notes. It covers K3 as Q2 answers it (the chunk names, the inline script's pinned text, 4 `UNHASHED` files). It adds to §1.3: strict templates (98 errors in 50 files, with or without the block), `baseUrl` before TypeScript 7, fetch, the chunk optimizer, and removing the 53 `$safeNavigationMigration` wrappers by audit (Q6);
+- slice 3's design amendment with the codebase notes. The notes' *Found, not fixed (slice 3)* list gains the six spec type errors of F20 (Q13). It covers K3 as Q2 answers it (the chunk names, the inline script's pinned text, 4 `UNHASHED` files). It adds to §1.3: strict templates (98 errors in 50 files, with or without the block), `baseUrl` before TypeScript 7, fetch, the chunk optimizer, and removing the 53 `$safeNavigationMigration` wrappers by audit (Q6);
 - the review record.
 
 ### The `ng update` command, as it will be run
@@ -431,21 +431,23 @@ The engineer approved the plan with these answers. The questions as asked are ab
 - **Q9 — the router:** take `'always'`, with no code change.
 - **Q10 — K7:** once at the final HEAD.
 - **Q11 — the frozen list:** Gap 1's table at `2026-12-02T10:00:00Z`. At the re-cut, `npm view` runs over the list again; the cutoff stays unless a security release has landed, and if one has, the session stops and asks.
-- **Q12 — the host's `node -v`:** the answer held a placeholder. Still open.
+- **Q12 — the host's `node -v`:** the answer held a placeholder. Answered after the gate: `v22.23.5`.
 
 The engineer's conditions, and where each is folded in:
 
 1. K7's `--from` is production's commit when slice 3 deploys: 2b's release under Q1 (a), re-checked at the verification gate. Gap 10; A7.
 2. The D-d Trap's wording on `false` and `0`, and the `git grep` showing every production build goes through `npm run build:prod`. F6; D-d.
 3. The TS5101 and TS5107 lines, and whether `baseUrl` is the only option `ignoreDeprecations` silences. It is. F4; Gap 3.
-4. Lint at U2's tree without `types: ["*"]`: 0 findings, so U3 stays a commit of its own, and what it changes is recorded. F20; Q13.
+4. Lint at U2's tree without `types: ["*"]`: 0 findings, so U3 does not fold into U2, and what it changes is recorded. F20; Q13.
 5. F7's 98 with and without the `extendedDiagnostics` block: 98 in 50 both ways. F7; Gap 6.
 6. The K5 row for libraries compiled before 22; §1.3's wrapper removal; the `Procfile.dev` line in a tracked doc. K5; Commit sequence; Approach.
 
-### Open questions for the engineer
+### Answered after the gate (2026-12-09)
 
-- **Q12 — the host.** `node -v` on the Mac (D19, P4). Needed before slice 3's verification gate.
-- **Q13 — U3 (`types: ["*"]`).** It changes no lint finding and no type error (F20). It only adds 14 transitive `@types` packages, which nothing imports, to ESLint's program. By Q5's reasoning the default `[]` stands, and U3 and commit 3 drop out. Proposed: drop U3. If it is kept, it stays commit 3 as planned. Either answer changes the plan in a commit of its own.
+- **Q12 — the host.** `node -v` in the host's insgt-ops folder prints `v22.23.5`, which meets D19's floor (P4).
+- **Q13 — U3 (`types: ["*"]`).** Dropped with its commit. The default `[]` stands, by Q5's reasoning. As asked, U3 changes no lint finding and no type error, and only adds 14 transitive `@types` packages, which nothing imports, to ESLint's program (F20). The six spec type errors go to the codebase notes' *Found, not fixed* list at write-back.
+
+No question is open.
 
 ### Unverified
 
@@ -455,7 +457,6 @@ The engineer's conditions, and where each is folded in:
 - Cypress on the trial, in part: four specs ran against the trial's `dist` served statically, with no API (`trial-23` to `25`). The full run and the sign-in specs run at HEAD.
 - K7 and `error-report` on Angular 22 did not run in the trial.
 - Whether the planted violations fail lint on 22.8.0 (A3; at verification).
-- The final TypeScript set ran without a lint run of its own. Lint ran on U2's tree, without `types` and the side-effect option, and on the gate's set, with both. Both gave 0 findings (F19, F20).
 - The warning count with strict templates on and no `extendedDiagnostics` block (F7).
 - Everything in F1–F20 was measured on `4525d342`. The re-cut onto 2b's HEAD repeats trial 1 and the checks named under *The `ng update` command*.
 
