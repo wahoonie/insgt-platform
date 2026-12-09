@@ -3,7 +3,7 @@
 **Prompt:** `docs/plans/dependency-upgrade-slice-2b-prompt.md` (platform `8ce69f4`, merged in `6024046`). **Contract:** `docs/architecture/dependency-upgrade.md` v13 and its codebase notes; the slice 3 plan's F5.
 **Repos:** insgt-ops `chore/dependency-upgrade-slice-2b`, to be cut from `main` `4525d342`. Platform `docs/dependency-upgrade-slice-2b`, to be cut from `main` `6024046`. Both bases are recorded in the run record at the cut with their `git status --porcelain`.
 **Gates:** after plan, after verification. **Slice character:** visible or computed values. No plan review: the gate table gives this row none, and the design behind it was reviewed.
-**Status:** written 2026-12-09, awaiting approval at the plan gate.
+**Status:** approved at the plan gate on 2026-12-09 as hashed (`a3b19086…`), with Q1–Q4 answered and two conditions (*Answers at the plan gate*).
 
 Evidence: `/tmp/slice-dependency-upgrade-slice-2b/evidence/` (the baselines, `00`–`08`) and the session scratchpad `/tmp/claude-1000/s/393205246618/scratchpad/`:
 - `packs/`: the six tarballs at the frozen versions, unpacked (`npm pack`);
@@ -202,7 +202,7 @@ The prompt has 5 Scope items and 11 Acceptance lines, and the spec plan names 10
 ### K6 for the engineer (A11)
 
 On the dev build (`bin/dev api ops`, `http://localhost:4300`), each against a record whose date can be read before and after:
-- `/#/scheduler`: month view with events; hover one (tooltip with the order's title); click a day (the panel lists its events; under Q2 (a) it slides open); week view and day view with events and the photographer schedules column; the date picker in the header.
+- `/#/scheduler`: month view with events; hover one (tooltip with the order's title); click a day (the panel lists its events and slides open, Q2 (a)); on a busy day, check that no event chip in the open-day panel is clipped (Q2's answer); week view and day view with events and the photographer schedules column; the date picker in the header.
 - `/#/schedules`: the week view with a photographer's schedules; one resize of a schedule's end to a new time on a test photographer (Q3), then put it back.
 - An order's shoot-times dialog (scheduler order panel, "arrived" or "left"): the time field shows the recorded time.
 - An order's summary: the release date and shoot duration. `/#/matterports`: the added, expires, renewed and sent dates, and the red "expires" emphasis. A team merge page: the "Created:" dates. The processing queue's queue dialog: file times. `/#/utilities`: "Last published at". `/#/map`: the marker time labels.
@@ -242,6 +242,17 @@ After `npm run deploy:prod` from the host (D19), with expectations reasoned from
 - **Q2 — The open-day panel's slide.** 0.32.2's stylesheet makes the custom panel slide open over 150 ms and clip its overflow (F9). (a), recommended: keep it; it is the library's design and honours reduced motion. (b): turn it off with `animation: none; overflow: visible` in `scheduler-calendar.component.css`'s existing `::ng-deep` rule, so the panel opens as it does today.
 - **Q3 — A11's drag.** Nothing on the scheduler is draggable (F13). Replace "one drag to a new time on a test order" with one resize of a photographer schedule's end on `/#/schedules`, put back afterwards?
 - **Q4 — Null Unix timestamps.** 4.4.0 prints `December 31, 1969` where 2.30.0 threw, for a null `createdAt` or `updatedAt` (F6). No null exists or is written today. (a), recommended: no guard, nothing pinned for null. (b): a guard returning `''` in both pipes; that also changes 2.30.0's result (an error) and adds two call-site edits.
+
+### Answers at the plan gate (2026-12-09)
+
+The engineer approved the plan as hashed (`a3b190866cc2624f69531256bc9a2af07b389303785204dd1440a0fbe050488e`, committed unchanged as the branch's first commit) and answered:
+
+- **Q1:** Route 2. D-a stands.
+- **Q2:** (a), the slide is kept. K6 adds a busy day's open-day panel, checked for clipped chips (R2).
+- **Q3:** yes. The resize is made on a test photographer and restored after.
+- **Q4:** (a). No guard; null is not pinned.
+- **Condition 1, before commit 1:** confirm Vitest's pool. If it were `threads`, the per-file `TZ` stub would be process-wide. It is `forks`: `vitest.config.mts` sets no pool, Vitest 4.1.10 defaults it in `resolveConfig$1` (`dist/chunks/coverage.DM_a_rWm.js:180`, `resolved.pool ??= "forks"`), and a probe spec on the trial ran with `isMainThread` `true` in a child process of the Vitest parent (`trial/t20`). So the stub stays inside its own fork and is restored after. The codebase notes record that the pins rely on the `forks` default.
+- **Condition 2, at write-back:** the codebase notes record that `scheduler-calendar.component.html:205`'s read of `trackByEventId` predates this slice, so that slice 3's `strictTemplates` count does not attribute it to 2b.
 
 ### Unverified
 
