@@ -387,7 +387,7 @@ Renaming a component file means updating its `templateUrl`, `styleUrls`, and eve
 
 ### Not enforced by lint
 
-`@angular-eslint/component-class-suffix` can only *whitelist* suffixes, so it cannot express "must not end in `Component`." Both `component-class-suffix` and `directive-class-suffix` are therefore `"off"` in each repo's `.eslintrc.json`, with a comment pointing here. They must be explicitly `"off"` rather than omitted — both are `"error"` in `plugin:@angular-eslint/recommended`, whose default suffix list is just `["Component"]`, so deleting the entry silently re-enables a stricter rule.
+`@angular-eslint/component-class-suffix` can only *whitelist* suffixes, so it cannot express "must not end in `Component`." Both `component-class-suffix` and `directive-class-suffix` are therefore `"off"` in each repo's ESLint config (`eslint.config.js` in insgt-ops, `.eslintrc.json` in insgt-app and insgt-photographers), with a comment pointing here. They stay explicitly `"off"`: both were `"error"` in `plugin:@angular-eslint/recommended` until angular-eslint 20.0.0, and turned on they demand their default suffixes, `["Component"]` and `["Directive"]`.
 
 This convention is upheld by review. If it needs teeth later, a `no-restricted-syntax` rule matching `ClassDeclaration[id.name=/Component$/]` would do it — but only once the existing `*Component` classes are migrated.
 
