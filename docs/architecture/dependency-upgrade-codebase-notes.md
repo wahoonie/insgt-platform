@@ -329,6 +329,7 @@ Starts at the first production hour the handler is live, and only once post-depl
 ## Slice 2a's deploy
 
 - **None.** Slice 2a's build is identical to production's (design D15 item 5, §6.5): it is merged with no version bump, not deployed and not soaked, and it does not hold slice 3's deploy. Its commits reach production with slice 3.
+- **Merged on 2026-12-09:** insgt-ops `4525d342` (13:19:04 UTC), which merges `27e859e7` into `f80db282` with no version bump, and platform `435f51c`. This was before slice 2's soak had passed, which D15 item 1 asks a merge to wait for. The engineer merged it then because slice 2a ships nothing. Slice 3 branches from `4525d342`.
 - **Slice 2's soak at slice 2a's start and handoff, 2026-12-08: open.** The first full working day is Wednesday 2026-12-09. The session cannot read Honeybadger, so the fault list stands as the engineer last reported it (*Slice 2's deploy*, check 5: no fault of any kind). *2026-12-09:* it did not stand. The team-save `TypeError` had a notice at 21:43 UTC that day, before slice 2a's handoff commits at 21:51 UTC (*The 9.72.1 hotfix*).
 
 ## The 9.72.1 hotfix (outside the slices)
