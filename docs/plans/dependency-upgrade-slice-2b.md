@@ -218,7 +218,8 @@ insgt-ops, on `chore/dependency-upgrade-slice-2b`:
 3. `build: move angular-calendar to 0.32 with date-fns 4`: `package.json`, `package-lock.json`, and only the code changes F5 names, so that every commit builds. Under Q2 (b), the open-day override in `scheduler-calendar.component.css` goes here too.
 4. `test: keep the calendar spec's event on its day in any time zone`: review round 1's fix C2 to commit 2's spec, a fix commit rather than an amend because commit 3 had passed the verification gate and is slice 3's re-cut base.
 5. `fix: keep a touch resize from scrolling the schedules page`: review round 1's fix C1, the rule in `src/styles/_scheduler.css` and B11's test in `schedule-dashboard.cy.ts`.
-6. `docs: …`: not expected (F14).
+6. `test: keep the calendar tooltip spec from scrolling between hover and leave`: the tooltip test's two `trigger` calls take `{ scrollBehavior: false }`. The before-handoff full run at `fdd46ab9` failed it once: 0.32.2's open-day panel still grows `main`'s scroll range after the hover, so Cypress's scroll for `mouseleave` moved the chip under the tooltip, which is placed once against the body. The engineer approved the fix and a third review round (2026-12-10). S4's and B10's rows are unchanged.
+7. `docs: …`: not expected (F14).
 
 Platform, on `docs/dependency-upgrade-slice-2b`:
 1. `docs: plan slice 2b of the dependency upgrade` (this file, after the gate).
