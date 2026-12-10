@@ -3,7 +3,7 @@
 **Prompt:** `docs/plans/dependency-upgrade-slice-2b-prompt.md` (platform `8ce69f4`, merged in `6024046`). **Contract:** `docs/architecture/dependency-upgrade.md` v13 and its codebase notes; the slice 3 plan's F5.
 **Repos:** insgt-ops `chore/dependency-upgrade-slice-2b`, to be cut from `main` `4525d342`. Platform `docs/dependency-upgrade-slice-2b`, to be cut from `main` `6024046`. Both bases are recorded in the run record at the cut with their `git status --porcelain`.
 **Gates:** after plan, after verification. **Slice character:** visible or computed values. No plan review: the gate table gives this row none, and the design behind it was reviewed.
-**Status:** approved at the plan gate on 2026-12-09 as hashed (`a3b19086…`), with Q1–Q4 answered and two conditions (*Answers at the plan gate*).
+**Status:** approved at the plan gate on 2026-12-09 as hashed (`a3b19086…`), with Q1–Q4 answered and two conditions (*Answers at the plan gate*). Changed on 2026-12-10 after review round 1, on the engineer's decision: the touch resize fix, B11 (*Plan change after review round 1*).
 
 Evidence: `/tmp/slice-dependency-upgrade-slice-2b/evidence/` (the baselines, `00`–`08`) and the session scratchpad `/tmp/claude-1000/s/393205246618/scratchpad/`:
 - `packs/`: the six tarballs at the frozen versions, unpacked (`npm pack`);
@@ -62,7 +62,7 @@ As the prompt states them: Scope 1–5 and Out of scope 1–6. One collision wit
   - `npm run test`: 654 of 654 existing tests pass on date-fns 4 (`t16`, run with the probe below as a 45th file).
   - `npx ng lint --format json`: exit 0, 0 findings, 945 `.ts` and 242 `.html` (`t17`). Lint examines `src/**/*.ts` (`angular.json`'s `lintFilePatterns`), the 44 existing `.spec.ts` files among them, and no Cypress file. So D-b's four specs make it 949 and 242.
   - No `strictTemplates` is set (`grep -n strictTemplates tsconfig.json src/tsconfig.app.json` → no output), so the template's reads of the removed `trackByEventId` compile (F10).
-  - So the slice's `src` diff is the four pin specs, and nothing else unless Q2 (b) is chosen.
+  - So the slice's `src` diff is the four pin specs, and nothing else unless Q2 (b) is chosen. (The plan change after review round 1 adds `src/styles/_scheduler.css`, B11; the trial needed no change to build or to pass.)
 - **F6 — date-fns, call site by call site.** `compare/compare.cjs` runs each call site's expression, as written in the source, under 2.30.0 and 4.4.0 side by side, with `TZ=America/Los_Angeles` and `TZ=UTC` (`out-*.txt`). The table gives each argument's runtime type as it arrives and where it comes from.
 
   | Call site | Function | Argument as it arrives | Source of the argument | 2.30.0 vs 4.4.0 for inputs that arrive |
@@ -150,6 +150,7 @@ As the prompt states them: Scope 1–5 and Out of scope 1–6. One collision wit
 | Date pins (B1–B9) | Vitest, plain `new` of each pipe and the parser, under a stubbed `TZ` | 4 spec files, about 45 examples; under a second of test time |
 | Calendar spec (S4, B10) | Cypress, intercepts, hover and click on the library's classes | 4 tests, about 15 s |
 | The move | Q1's route; no code change (F5); Q2 (b)'s CSS rule if chosen | initial bundle 2.77 → 2.75 MB, as the trial built it |
+| Touch resize (B11), after review round 1 | one global rule, `.cal-resize-handle { touch-action: none; }`, in `src/styles/_scheduler.css`, which already styles the calendar's own classes; a Cypress test on the schedules week view | one rule in the global stylesheet; one test, about 3 s |
 
 ### Spec plan — boundary cases by name
 
@@ -165,15 +166,16 @@ All Vitest pins run under `America/Los_Angeles` (Gap 2) and are written and gree
 - **B8** — the map marker's time label: scheduled 2026-12-09 18:30 UTC → `10:30am`; 20:00 UTC → `12pm`; 2026-12-10 08:00 UTC → `12am`; 2026-03-08 10:15 UTC → `3:15am`; no `scheduledAt` → no label.
 - **B9** — "today" and "tomorrow" in a message follow the Pacific day: a shoot at 23:30 local today → `today` (already tomorrow in UTC); 00:30 local tomorrow → `tomorrow`; 23:59 local yesterday → `''`; `scheduledAt` `null` and `undefined` → `''`.
 - **B10** — Cypress: clicking a day with an event in the month view opens the open-day panel listing it, and clicking the same day again closes it (`dayClicked`'s `isSameMonth` and `isSameDay`; the custom open-day template).
+- **B11** — Cypress, added by the plan change after review round 1: on `/#/schedules`, both resize handles of a schedule in the week view (`.cal-resize-handle-before-start` and `.cal-resize-handle-after-end`) compute `touch-action: none`, so a touch drag that starts on a handle resizes the schedule and does not scroll the page. The spec pins the mechanism; how a resize behaves on a touch device is K6's and the post-deploy check's.
 
 ### Coverage table
 
-The prompt has 5 Scope items and 11 Acceptance lines, and the spec plan names 10 boundary cases: 26 items, 26 rows. "B2" in the prompt's Scope 4 and Acceptance 6 is slice 3's boundary case, the tooltip spec (row S4); this plan's own B1–B10 are numbered separately.
+The prompt has 5 Scope items and 11 Acceptance lines, and the spec plan names 11 boundary cases (B11 added by the plan change after review round 1): 27 items, 27 rows. "B2" in the prompt's Scope 4 and Acceptance 6 is slice 3's boundary case, the tooltip spec (row S4); this plan's own B1–B10 are numbered separately.
 
 | Row | Requirement | Proof type | Proof |
 | :-- | :-- | :-- | :-- |
 | S1 | D7 at the frozen versions, two direct dependencies added, non-forced, `--before` | check | the two commands of Q1's route, each followed by `git status --short package-lock.json`; `package.json`'s diff is F2's four lines; the lock's sha256 is `e464d444…` (rule: the build and K2) |
-| S2 | The code changes at every call site | check | `CI=true npm run build:prod` exit 0 at HEAD; `git diff --stat <base>..HEAD -- src` lists only what F5 names (rule: the build) |
+| S2 | The code changes at every call site | check | `CI=true npm run build:prod` exit 0 at HEAD; `git diff --stat <base>..HEAD -- src` lists only what F5 names and B11's `src/styles/_scheduler.css` (rule: the build) |
 | S3 | Date outputs pinned before the bump and unchanged after | spec | B1–B10 |
 | S4 | Slice 3's B2: month view event and its tooltip | spec | `cypress/e2e/scheduler/scheduler-calendar.cy.ts`, "shows the event's tooltip on hover in the month view" |
 | S5 | Write-back: `CLAUDE.md`; D7 recorded as done | document | F14's grep at HEAD (nothing to change); the design amendment (v14) and codebase notes commits (rule: write-back) |
@@ -186,7 +188,7 @@ The prompt has 5 Scope items and 11 Acceptance lines, and the spec plan names 10
 | A7 | K4 for `@types/node` | check | the override removed on an rsync copy of HEAD → `ERESOLVE` pasted |
 | A8 | K7 at the final HEAD from production's commit | check | `node scripts/rehearse-update.mjs --from f80db282` (Gap 5): reload, open tab and reverse passing; `… error-report` 8 of 8 |
 | A9 | K8: every added or changed lock entry dated, seven days or older | check | F1's table re-derived from the real lock's diff against the base lock |
-| A10 | `git diff --stat <base>..HEAD -- src` lists only the named files | check | the command at HEAD against D-b's four specs and F5's list |
+| A10 | `git diff --stat <base>..HEAD -- src` lists only the named files | check | the command at HEAD against D-b's four specs, F5's list and B11's `src/styles/_scheduler.css` |
 | A11 | K6 on the dev build | engineer | the list and URLs under *K6 for the engineer* below; open at the handoff (the prompt: the engineer's) |
 | B1 | UTC/Pacific day boundary, Unix date | spec | `misc.pipe.spec.ts`, "prints the Pacific day for a timestamp on the UTC day boundary" |
 | B2 | Noon and midnight words | spec | `misc.pipe.spec.ts`, "prints noon and midnight as words" |
@@ -198,12 +200,13 @@ The prompt has 5 Scope items and 11 Acceptance lines, and the spec plan names 10
 | B8 | Map marker time label | spec | `scheduler-map.pipe.spec.ts`, "labels the marker with the local scheduled time" |
 | B9 | Today and tomorrow on the Pacific day | spec | `boiler-plate-parser.service.spec.ts`, "follows the Pacific day, not the UTC day" and its siblings |
 | B10 | Month view open-day toggle | spec | `scheduler-calendar.cy.ts`, "opens and closes the day's event list" |
+| B11 | A touch on a resize handle does not scroll the page | spec | `cypress/e2e/schedules/schedule-dashboard.cy.ts` (an existing spec; one test added, none changed), "keeps a touch drag on a resize handle from scrolling the page" |
 
 ### K6 for the engineer (A11)
 
 On the dev build (`bin/dev api ops`, `http://localhost:4300`), each against a record whose date can be read before and after:
 - `/#/scheduler`: month view with events; hover one (tooltip with the order's title); click a day (the panel lists its events and slides open, Q2 (a)); on a busy day, check that no event chip in the open-day panel is clipped (Q2's answer); week view and day view with events and the photographer schedules column; the date picker in the header.
-- `/#/schedules`: the week view with a photographer's schedules; one resize of a schedule's end to a new time on a test photographer (Q3), then put it back.
+- `/#/schedules`: the week view with a photographer's schedules; one resize of a schedule's end to a new time on a test photographer (Q3), then put it back. Then the same with touch (B11): in Chrome's device toolbar with a touch device selected, drag the end handle of a test photographer's schedule; the schedule resizes and the page does not scroll. Put it back.
 - An order's shoot-times dialog (scheduler order panel, "arrived" or "left"): the time field shows the recorded time.
 - An order's summary: the release date and shoot duration. `/#/matterports`: the added, expires, renewed and sent dates, and the red "expires" emphasis. A team merge page: the "Created:" dates. The processing queue's queue dialog: file times. `/#/utilities`: "Last published at". `/#/map`: the marker time labels.
 
@@ -213,7 +216,9 @@ insgt-ops, on `chore/dependency-upgrade-slice-2b`:
 1. `test: pin the date outputs the date-fns upgrade must keep`: the four Vitest specs (B1–B9), on 2.30.0.
 2. `test: cover the scheduler calendar's event tooltip`: `cypress/e2e/scheduler/scheduler-calendar.cy.ts` (S4, B10), on 0.31.1.
 3. `build: move angular-calendar to 0.32 with date-fns 4`: `package.json`, `package-lock.json`, and only the code changes F5 names, so that every commit builds. Under Q2 (b), the open-day override in `scheduler-calendar.component.css` goes here too.
-4. `docs: …`: not expected (F14).
+4. `test: keep the calendar spec's event on its day in any time zone`: review round 1's fix C2 to commit 2's spec, a fix commit rather than an amend because commit 3 had passed the verification gate and is slice 3's re-cut base.
+5. `fix: keep a touch resize from scrolling the schedules page`: review round 1's fix C1, the rule in `src/styles/_scheduler.css` and B11's test in `schedule-dashboard.cy.ts`.
+6. `docs: …`: not expected (F14).
 
 Platform, on `docs/dependency-upgrade-slice-2b`:
 1. `docs: plan slice 2b of the dependency upgrade` (this file, after the gate).
@@ -226,7 +231,8 @@ After `npm run deploy:prod` from the host (D19), with expectations reasoned from
 2. The tab's `localStorage['insgt-ops.app-update.log']` ends with `reloading`, `fromHash ≠ toHash`, and `toHash` equal to `/ngsw/state`'s latest manifest hash (D15 item 2).
 3. `curl -sI https://ops.insightphotos.net/ngsw.json | grep -i cache-control` → `cache-control: no-cache`.
 4. The watch items exercised on purpose (D15 item 4), with the same records the engineer read before the deploy: the scheduler's month view tooltip and open-day panel, its week and day views, the schedules week view, the shoot-times dialog. Expected: every date and time reads as it did before the deploy, because every input that arrives formats identically (F6) and the layout is identical (F11). The one expected difference is Q2's slide, if accepted.
-5. Honeybadger: no new fault. In particular no `RangeError: Invalid time value`, no `TypeError` from `parse`, and no `NG0` error from the calendar's templates.
+5. On a staff tablet, `/#/schedules`: drag the end handle of a test photographer's schedule to a new time. Expected: the schedule resizes and the page does not scroll (B11). Put it back.
+6. Honeybadger: no new fault. In particular no `RangeError: Invalid time value`, no `TypeError` from `parse`, and no `NG0` error from the calendar's templates.
 
 ### Risks
 
@@ -253,6 +259,14 @@ The engineer approved the plan as hashed (`a3b190866cc2624f69531256bc9a2af07b389
 - **Q4:** (a). No guard; null is not pinned.
 - **Condition 1, before commit 1:** confirm Vitest's pool. If it were `threads`, the per-file `TZ` stub would be process-wide. It is `forks`: `vitest.config.mts` sets no pool, Vitest 4.1.10 defaults it in `resolveConfig$1` (`dist/chunks/coverage.DM_a_rWm.js:180`, `resolved.pool ??= "forks"`), and a probe spec on the trial ran with `isMainThread` `true` in a child process of the Vitest parent (`trial/t20`). So the stub stays inside its own fork and is restored after. The codebase notes record that the pins rely on the `forks` default.
 - **Condition 2, at write-back:** the codebase notes record that `scheduler-calendar.component.html:205`'s read of `trackByEventId` predates this slice, so that slice 3's `strictTemplates` count does not attribute it to 2b.
+
+### Plan change after review round 1 (2026-12-10)
+
+Review round 1 (insgt-ops, reading `6d23b072`) raised C1 [codex], verified: angular-resizable-element 8.0.3 no longer calls `preventDefault` on touch events (`fesm2022/angular-resizable-element.mjs:292` and `:695` add `!isTouchEvent(event)`; 7.0.2's `fesm2020:276` and `:682` call it unguarded). Upstream made the change to keep touch listeners passive (PR #138, merged 2026-03-12) and set no `touch-action` in its place, and nothing sets one on `.cal-resize-handle`: `grep -rn touch-action node_modules/angular-calendar node_modules/angular-resizable-element` → no output, and in the app `git grep -n touch-action` lists only `listing-flyer-form.component.css:64` (`.draggable{ touch-action: none; }`, the app's precedent for this rule) and jQuery UI's vendored sortable handles. So on a touch device a drag on a schedule's resize handle on `/#/schedules` (`core/scheduler.service.ts:72–74`, resizable at both ends) can scroll the page instead of resizing, where 0.31.1 with 7.0.2 cancelled the scroll. The engineer decided to fix it in 2b, because the staff use `/#/schedules` on touch devices.
+
+What changes: the spec plan gains B11 and the coverage table its row (27 rows); S2 and A10 admit `src/styles/_scheduler.css`; `cypress/e2e/schedules/schedule-dashboard.cy.ts` is an existing spec this slice modifies, by one added test; the approach table, K6, the commit sequence (commits 4 and 5) and the post-deploy checks (item 5) gain the touch resize. Rejected: a rule in `schedule-dashboard.page.css` through `::ng-deep`. The handles are the library's elements, which the global `_scheduler.css` already styles (`.cal-event.*`), and a global rule also covers any other view that makes an event resizable.
+
+The same round's C2 (B10 and the tooltip test depended on the browser's time zone) was fixed inside the plan's rows, by commit 4: no row's requirement, proof type or expected value moved.
 
 ### Unverified
 
