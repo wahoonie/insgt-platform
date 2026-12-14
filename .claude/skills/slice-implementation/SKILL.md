@@ -102,6 +102,10 @@ It holds no commit hashes: an allowed amend would make them stale. The final led
 
 Command output that is evidence goes to `/tmp/slice-<slice-slug>/evidence/`, one file per run, captured as *Checks* describes.
 
+A file that a later gate or check compares against (a trial's lockfile, a baseline listing, a build manifest) is copied into the run record's directory when it is made, and its `sha256sum` is written in `run.md`. A hash alone is not enough: when the comparison fails, the file is what shows where. A file left only in a scratch copy is gone by the time the gate asks for it.
+
+**Trial copies.** A trial whose result will be compared with the real tree runs on an rsync copy of that tree, untracked files included, never on a `git archive` or a worktree. Untracked configuration, such as a registry setting, changes what an install resolves, and a copy without it produces a lockfile that differs from the real one for a reason the diff does not show. A copy handed to a reviewer is the opposite case: it is a `git archive`, so that nothing untracked leaves the tree.
+
 **After a resume or a compaction**, before any other action: read the run record, then `git status` and `git log --oneline <base>..HEAD` in each repo. A row marked done whose spec or commit is no longer there reopens. Recheck what is stale or uncertain; do not rerun everything.
 
 A devcontainer rebuild clears `/tmp`. If the record is gone, rebuild it from the plan's coverage table and `git log`, taking each base again from `git merge-base`; rerun any before-handoff check whose evidence file went with it; and say in the next report that the record was rebuilt and that the starting status is no longer known.
@@ -258,6 +262,8 @@ A run may be given a `/goal`. Claude Code then starts another turn whenever one 
 ### Exception stops — always apply
 
 Gate selection never overrides a missing prerequisite, a prompt that disagrees with the document, a missing model-spend estimate, a plan review that could not run, a migration correction that needs a new schema decision or could destroy data, the three-strikes limit, or unresolved review findings under the two-round rule. Fix clear in-scope findings within that review process; STOP when a finding cannot be safely resolved or justified as out of scope. Report the blocker, evidence, and decision needed before continuing. The report names which stop in this section applies.
+
+**A stop is reported at the stop.** When a STOP condition is met, the run stops there and reports, whatever the cause looks like. That includes a condition met because the reference itself is defective: a trial that was built wrongly, an expected value counted on a different basis, a citation that is off. Judging that the mismatch is harmless and continuing, with a note for the next gate, is the decision the stop exists to give the engineer.
 
 **Stopping.** Before the report of any stop: restore a deliberate break that is still applied, stop any server this session started, name any review still running, write the next action in the run record, and list what is left behind. Where restoring is not clearly safe, leave the state as it is and say so. After the report, change nothing.
 
