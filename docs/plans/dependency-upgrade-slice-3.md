@@ -3,7 +3,7 @@
 **Prompt:** `docs/plans/dependency-upgrade-slice-3-prompt.md` (platform `23307d1`). **Contract:** `docs/architecture/dependency-upgrade.md` v12 and its codebase notes.
 **Repos:** insgt-ops `chore/dependency-upgrade-slice-3`, base `4525d342` (empty status at the cut). Platform `docs/dependency-upgrade-slice-3`, base `435f51c6` (empty status at the cut).
 **Gates:** after plan, after verification. **Slice character:** visible or computed values. No plan review: the gate table gives this row none.
-**Status:** approved at the plan gate on 2026-12-09, with the engineer's answers and six conditions, all folded in (*Answers at the plan gate*). Q1 (a): the calendar moves first, in slice 2b on Angular 21. Slice 3 is re-cut from 2b's HEAD once 2b passes its verification gate. Q12 and Q13 were answered after the gate (2026-12-09): the host has Node 22.23.5, and U3 is dropped.
+**Status:** approved at the plan gate on 2026-12-09, with the engineer's answers and six conditions, all folded in (*Answers at the plan gate*). Q1 (a): the calendar moves first, in slice 2b on Angular 21. Slice 3 is re-cut from 2b's HEAD once 2b passes its verification gate. Q12 and Q13 were answered after the gate (2026-12-09): the host has Node 22.23.5, and U3 is dropped. Changed after the verification gate (2026-12-12 to 2026-12-14), on the engineer's decisions: U4's check, A3's and A5's file counts, A5's acceptance wording, A7's pass condition, A10's added check, three commits and a post-deploy check (*Plan change after the verification gate*). Changed again on 2026-12-14 after review round 1, on the engineer's decision: four hand-written wrappers on the account-merge page, B3 and commit 9 (*Plan change after review round 1*).
 
 Evidence: `/tmp/slice-dependency-upgrade-slice-3/evidence/` (Phase 0) and the session scratchpad `/tmp/claude-1000/s/239817559545/scratchpad/` (`trial-NN-*.txt`, the trial copy `trial/`, `k8-dated-list.tsv`, the `npm pack` extracts in `packs/`, and `exp/` for the conditions' runs). The trial copy is an rsync of insgt-ops at `4525d342`, committed there as `a4e85bd`. Cutoff `2026-12-02T10:00:00Z`.
 
@@ -220,7 +220,7 @@ Every entry was seven days old by 2026-12-09T09:54Z (K8). The release notes agai
 - **D-b — The update is one commit,** as in slice 2. The CLI's commits are folded with `git reset --soft`. No intermediate commit builds, because TS5101 needs the hand edit. A package-only commit would also default every component to OnPush, a state that never ships, so a bisect should not land on it.
 - **D-c — K2's order** is reinstall, then `npm ls --all` (F2).
 - **D-d — The chunk-optimizer switch lives in `build:prod`** (Q2): `"build:prod": "NG_BUILD_OPTIMIZE_CHUNKS=false ng build --configuration production --base-href /"`. `package.json` is strict JSON, so the reason goes into `insgt-ops/CLAUDE.md` Traps, as Trap 8 does for `overrides`. The Trap says that only the exact strings `false` and `0` disable the optimizer, and that any other value leaves it on (F6, `environment-options.js:163–176`).
-  - **Every production build goes through `npm run build:prod`.** `git grep -n "ng build\|build:prod" -- scripts package.json DEPLOY.md` at `4525d342`:
+  - **Every production build goes through `npm run build:prod`.** *(Corrected after the verification gate: two did not. See *Plan change after the verification gate*.)* `git grep -n "ng build\|build:prod" -- scripts package.json DEPLOY.md` at `4525d342`:
 
     ```text
     DEPLOY.md:17:npm run deploy:prod                 # build:prod + upload + invalidate
@@ -237,7 +237,7 @@ Every entry was seven days old by 2026-12-09T09:54Z (K8). The release notes agai
     ```
 
     `deploy:prod` and both of K7's builds call `build:prod`. `package.json:9` is the development build, and `deploy.sh:54` matches only the words "Deploying build". No other production `ng build` exists in those paths. The grep is re-run at the final HEAD.
-  - K7's build B runs `npm run build:prod`, so it sees the same names. Build A, `--from` production's commit (Gap 10), uses that commit's own script. On Angular 21 the optimizer is opt-in, so build A's names are unaffected.
+  - K7's build B runs `npm run build:prod`, so it sees the same names. *(Corrected after the verification gate: build B is a bare `ng build`, and A7 changes.)* Build A, `--from` production's commit (Gap 10), uses that commit's own script. On Angular 21 the optimizer is opt-in, so build A's names are unaffected.
 - **D-e — Watch items for K6 and D15 item 2:**
   - change detection, where the Eager components update after an async event: the processing queue's filters, a dialog form's validation, the scheduler's order panel;
   - the scheduler calendar's month and week views with events, with a tooltip on hover;
@@ -257,7 +257,7 @@ Written for Q1 (a), as answered: slice 3 is re-cut from slice 2b's HEAD once 2b 
 | :-- | :-- | :-- |
 | U1 | TS 5.9-valid defaults | `tsconfig.json` `strict: false`; `cypress/tsconfig.json` `rootDir: ".."`; `src/tsconfig.app.json` `angularCompilerOptions.strictTemplates: false`. Checks: lint 0, unit 654, `CI=true npm run build:prod` exit 0, and the production `dist/` listed and hashed equal to the base build's (a no-op on 21) |
 | U2 | Angular 22 | The command below; the guards; the fold; the two hand edits (`ignoreDeprecations: "6.0"`; the narrow migration's block removed), named in the commit body (Q4); the lock and `package.json` hashes compared; the reinstall; `npm ls --all`; lint, unit, build; B1's count |
-| U4 | Chunk names (Q2 (i-a)) | `build:prod` as D-d. K3's `find` lists only `CONTROL`/`UNHASHED` files; `DEPLOY.md:152`'s grep finds three chunks; D-d's `git grep` re-run |
+| U4 | Chunk names (Q2 (i-a)) | `build:prod` as D-d. K3's `find` lists only `CONTROL`/`UNHASHED` files; `DEPLOY.md:152`'s line prints three chunk names, all matching `[A-Z0-9]{8}` (changed after the verification gate: the line now reads `dist`, commit 6); D-d's `git grep` re-run |
 | U5 | angular-eslint 22's lists | The `.ts` list gains `prefer-on-push-component-change-detection: 'error'`, which is upstream's word for word. A local `'off'` line with a comment citing §1.3 and D9 sits beside `prefer-inject`'s. Both source comments move to `angular-eslint` 22.8.0, `dist/configs/ts-recommended.js` / `template-recommended.js`. Checks: A5's comparisons; lint 0; before the `'off'` line, the count with the rule on (201) |
 | U6 | Docs | `insgt-ops/CLAUDE.md`: the Architecture line (22.3.2), Trap 8's vitest range (F15), a Trap for D-d, and the "Angular 21 → 22" note |
 | — | `Procfile.dev` (Q3, answered yes) | `/workspace/Procfile.dev:19` becomes `ops: cd apps/insgt-ops && PORT=4300 exec ./node_modules/.bin/ng serve --host 0.0.0.0 --port 4300`. Gitignored, in no commit, edited and reported as slice 2 did. Then `bin/dev api ops sidekiq` serves ops on 4300. Because the file is untracked, the line and its reason (F10) are recorded in `docs/local-development.md`, the tracked description of `Procfile.dev`, in a platform commit (the engineer's condition 6) |
@@ -270,10 +270,11 @@ No state-layer code changes, so no Vitest spec is added. The design names no bou
 
 - **B1** — every component sets a strategy after the update. The number of `changeDetection:` lines in `src/**/*.ts` equals the number of `@Component(` decorators: 244, split 201 `Eager` and 43 `OnPush`. A component left without a strategy would silently become OnPush.
 - **B2** — the scheduler calendar renders an event and shows its tooltip on Angular 22 (F5). Slice 2b writes it as a Cypress assertion: hover one event in the month view and see `.cal-tooltip` (Q1 (a)). In slice 3 it is proven by that spec passing at HEAD.
+- **B3** — Cypress, added by the plan change after review round 1: on `/#/accounts/merge`, for a team whose account has no `owner` key, the blank "which email / phone should be kept?" rows are not highlighted until clicked and are highlighted after. One case has the bogus team without an owner and one the destination team, so all four rows are asserted before and after a click.
 
 ### Coverage table
 
-The prompt has 6 Scope items and 10 Acceptance lines, and the spec plan names 2 boundary cases: 18 items, 18 rows.
+The prompt has 6 Scope items and 10 Acceptance lines, and the spec plan names 3 boundary cases (B3 added by the plan change after review round 1): 19 items, 19 rows.
 
 | Row | Requirement | Proof type | Proof |
 | :-- | :-- | :-- | :-- |
@@ -285,16 +286,17 @@ The prompt has 6 Scope items and 10 Acceptance lines, and the spec plan names 2 
 | S6 | Write-back: `CLAUDE.md` lines, the platform cell; the skill draft | document | U6 and the platform commit. The skill draft is shown at the handoff and not written (the prompt: "not written without approval") |
 | A1 | `npm ls` of the prompt's 17 names prints the frozen versions; one TypeScript 6.0.3; parser, ESLint, Vitest, zone.js unchanged | check | the prompt's command, pasted |
 | A2 | K2, three proofs | check | the non-forced reinstall leaves the lock byte-identical; `npm ls --all` exit 0; `npm ci` exit 0 on an rsync copy |
-| A3 | K1: lint, unit, build, Cypress | check | lint exit 0, 0 findings, 945 / 242; the three planted violations fail on a copy; counts with `prefer-on-push`, `prefer-inject` and `prefer-control-flow` on, recorded; unit ≥ 654; build exit 0, warnings against 10; Cypress ≥ 68 / 500 under K1 v10 |
+| A3 | K1: lint, unit, build, Cypress | check | lint exit 0, 0 findings, 949 / 242; the three planted violations fail on a copy; counts with `prefer-on-push`, `prefer-inject` and `prefer-control-flow` on, recorded; unit ≥ 654; build exit 0, warnings against 10; Cypress ≥ 68 / 500 under K1 v10 |
 | A4 | K3 at the final HEAD, as Q2 amends it | check | `ls dist`; no `dist/browser`; the inline-script grep prints one script, whose exact text is taken from the real `dist/index.html` at HEAD and pinned in the write-back, not copied from F6's quote; the handler grep prints nothing; GNU `find -regextype posix-basic` lists only the 4 `CONTROL` and 4 `UNHASHED` files; initial size against 2.77 MB (expected 2.82 MB) |
-| A5 | D9 comparisons | check | `--print-config` before and after for `go-back.component.ts`, its inline template's virtual path and `app.component.html` (`rules` equal but `prefer-on-push`, present and off; `plugins` equal as a set; `linterOptions` equal); each copied list diffed against `packs/x-angular-eslint-22.8.0/package/dist/configs/*.js`; the planted dot-file run gives 945 / 242 |
+| A5 | D9 comparisons | check | `--print-config` before and after for `go-back.component.ts`, its inline template's virtual path and `app.component.html` (`rules` equal but `prefer-on-push`, present and off; `plugins` equal as a set; `linterOptions` equal). Severities are equal and printed options are equal. A difference in a rule's printed options is accepted when the record shows, with file:line in both versions, that it is (a) a default the older version applied without printing, same value, or (b) an option the older version did not have, whose default keeps the older behaviour. Anything else returns to the gate. Each copied list diffed against `packs/x-angular-eslint-22.8.0/package/dist/configs/*.js`; the planted dot-file run gives 949 / 242 |
 | A6 | K4 for `@types/node`; K5's table | check | the override removed on a copy of HEAD → ERESOLVE pasted; the K5 table |
-| A7 | K7 `--from` production's commit at slice 3's deploy, three cases; `error-report` 8 of 8 | check | the rehearsal output at the final HEAD. `--from` is re-checked at the verification gate; under Q1 (a) it is slice 2b's release, not `f80db282` (Gap 10) |
+| A7 | K7 `--from` production's commit at slice 3's deploy, three cases; `error-report` 8 of 8 | check | the rehearsal output at the final HEAD. `--from` is re-checked at the verification gate; under Q1 (a) it is slice 2b's release, not `f80db282` (Gap 10). K7 runs with `NG_BUILD_OPTIMIZE_CHUNKS=false` in its environment, and passes only if every chunk name in build B matches `[A-Z0-9]{8}` (changed after the verification gate) |
 | A8 | K8 dated list | check | `k8-diff.mjs` and `k8-report.mjs` on the real lock against the base lock: every entry before the cutoff |
-| A9 | `.html` and component `.ts` diffs explained | check | `git diff --stat <base>..HEAD -- '*.html'` lists the 19 files of F3 and nothing else; over component `.ts` files it lists the 201 Eager files; the only other `src/**/*.ts` change is `app.module.ts` (`withXhr()`) |
-| A10 | K6 smoke on the dev build | engineer | D-e's list, with URLs, at the handoff (the prompt: the engineer's) |
+| A9 | `.html` and component `.ts` diffs explained | check | `git diff --stat <base>..HEAD -- '*.html'` lists the 19 files of F3 and nothing else (after review round 1: every added line carries the wrapper or one of the four `data-cy` attributes of commit 9; 57 wrapper lines); over component `.ts` files it lists the 201 Eager files; the only other `src/**/*.ts` change is `app.module.ts` (`withXhr()`) |
+| A10 | K6 smoke on the dev build | engineer | D-e's list, with URLs, at the handoff, and post-deploy check 6 (HTTP stays XHR) on the dev build (the prompt: the engineer's) |
 | B1 | Every component sets a strategy | check | `git grep -c "changeDetection:"` summed = `@Component(` count = 244; 201 `Eager` (rule: Eager is a schematic's output, counted) |
 | B2 | Calendar tooltip on Angular 22 | spec | Cypress, written in slice 2b (Q1 (a)); green at slice 3's HEAD |
+| B3 | The merge page's kept-email and kept-phone rows for a team with no owner | spec | Cypress, `cypress/e2e/accounts/account-merge.cy.ts`, both cases; red at `9eb45d75`, green at commit 9 |
 
 ### K5 — the v22 guide steps, reconciled
 
@@ -334,6 +336,10 @@ insgt-ops, branch `chore/dependency-upgrade-slice-3`, re-cut from slice 2b's HEA
 3. `build: keep chunk names inside the hashed-file pattern` (U4; A4).
 4. `build: take angular-eslint 22's recommended lists` (U5; S4, A5).
 5. `docs: record angular 22 in the repo instructions` (U6; S6).
+6. `docs: read the previous build's chunk names from dist` (U4's check; added after the verification gate).
+7. `build: remove the dev server's production configuration` (added after the verification gate).
+8. `docs: state that only build:prod turns the chunk optimizer off` (Trap 9; added after the verification gate).
+9. `fix: keep the merge page's blank rows unhighlighted on angular 22` (B3; added after review round 1).
 
 U3's commit, `build: restore typescript 5's global types for the lint program`, was dropped by Q13.
 
@@ -381,6 +387,7 @@ D15 items 2 and 4, expectations reasoned now:
 6. **HTTP stays XHR.** In DevTools' Network panel, the API requests show type `xhr`, not `fetch`. A 403 still raises the toast.
 7. **Watch items (D-e), exercised on purpose.** This includes the scheduler calendar's tooltip.
 8. **Honeybadger:** no fault outside the baseline list. A `TypeError` from the calendar would be F5 reaching production.
+9. **No modulepreload links.** `document.querySelectorAll('link[rel=modulepreload]').length` → `0`. @angular/build 22 defaults `preloadInitial` to `!serviceWorker`, and the production build has a service worker (installed 22.3.0: `src/builders/application/options.js:230` and `:243–245`, `schema.json:521–523`, `src/builders/application/index-html-generator.js:31`). Added after the verification gate.
 
 ### Risks
 
@@ -448,6 +455,30 @@ The engineer's conditions, and where each is folded in:
 - **Q13 — U3 (`types: ["*"]`).** Dropped with its commit. The default `[]` stands, by Q5's reasoning. As asked, U3 changes no lint finding and no type error, and only adds 14 transitive `@types` packages, which nothing imports, to ESLint's program (F20). The six spec type errors go to the codebase notes' *Found, not fixed* list at write-back.
 
 No question is open.
+
+### Plan change after the verification gate (2026-12-12 to 2026-12-14)
+
+The engineer approved the verification gate with conditions on 2026-12-12 and settled the three stops that followed on 2026-12-12 and 2026-12-14. These rows and units changed. At that point the table kept its 18 rows, and no row's proof type changed.
+
+- **U4's check, post-deploy check 9 and commit 6.** @angular/build 22 defaults `preloadInitial` to `!serviceWorker` (22.3.0 `src/builders/application/options.js:230`; 21.2.31 defaulted it to true). The production build has a service worker, so `dist/index.html` carries no modulepreload links, and `DEPLOY.md:152`'s grep of it printed nothing. The cause is the builder, not U4. The engineer kept 22's default, (a), and lifted out-of-scope item 7 for `DEPLOY.md:152` alone. Commit 6 makes the line `ls dist | grep -E '^chunk-[A-Z0-9]{8}\.js$' | head -3`, and U4's check becomes "prints chunk names, all matching `[A-Z0-9]{8}`". Post-deploy check 9 confirms the default in production.
+- **A3's and A5's file counts, 945 → 949.** Slice 2b added four spec files under `src` after this plan counted them on `4525d342`: the `boiler-plate-parser.service`, `scheduler-map.pipe`, `misc.pipe` and `order.pipe` specs. Lint at the base `0d290208` covers 949 `.ts` and 242 `.html` files.
+- **A5's acceptance wording.** angular-eslint 22.8.0 prints options in five rules where 21.4.0 printed none. Four are defaults that 21.4.0 applied without printing them, because 22 moved `defaultOptions` into `meta`. The fifth, `prefer-standalone`'s `allowExplicitStandalone: true`, is an option 21.4.0 did not have, and its default keeps 21.4.0's behaviour (22.8.0 `prefer-standalone.js:42–51`, 21.4.0 `:28–34`). The row now carries the engineer's rule for when such a difference passes.
+- **A7's pass condition, and D-d's two claims.** D-d said that every production build goes through `build:prod` and that K7's build B runs it. Neither holds. `scripts/rehearse-update.mjs:227` builds each copy with a bare `ng build --configuration production --base-href /`, as `run(ng, ['build', …])`, which the grep for `ng build` did not match. Under Angular 22 that build runs the chunk optimizer. `angular.json`'s serve target also had a production configuration, which nothing invoked. The script stays as it is (the prompt's out of scope). `run()` passes `process.env` (`:148`), so K7 runs with the variable set, and passes only if build B's chunk names all match. The script's fix is in the design's §1.3, due before slice 4's K7.
+- **Commit 7.** The engineer decided to remove the serve target's production configuration in this slice. It served `environment.prod.ts`, with the live API and Stripe key, and built with the optimizer on. The proof: two `CI=true npm run build:prod` builds, one before and one after the edit, gave the same sha256 list of `dist` (`ngsw.json` excluded).
+- **Commit 8.** Trap 9 in `insgt-ops/CLAUDE.md` now says that `build:prod` is the only place the variable is set.
+- **A10.** On the dev build, the engineer also runs post-deploy check 6: API requests are `xhr`, and a 403 still raises the toast.
+
+### Plan change after review round 1 (2026-12-14)
+
+Review round 1 (insgt-ops, reading `9eb45d75`) raised C1 [codex], verified. On `account-merge.page.html` the four comparisons `activeEmail === activeBogus.owner?.email`, its destination twin and the two for `activePhone` were not wrapped, so for a team with no owner the blank row was highlighted before any click and lost the highlight when clicked. The migration makes an operand of `===` or `!==` null-sensitive only against a literal `null` or `undefined` (`@angular/core` 22.3.2 `schematics/bundles/safe-optional-chaining.cjs`, `visitBinary`). The kept value starts `undefined` (`account-merge.page.ts:56–57`), and the API sends no `owner` key for an account without an `account_owner` row (insgt-api `app/helpers/accounts_helper.rb:108`). Production's build compiles `activeEmail===(owner==null?null:owner.email)` and `9eb45d75`'s compiled `activeEmail===owner?.email`. Only the highlight was wrong: `confirmMerge` rejects an empty selection (`:105–111`).
+
+The engineer decided to fix it in this slice, and lifted the prompt's trap 10 and Q4 for these wrappers and their `data-cy` attributes alone.
+
+- **The audit came first.** It covers every `?.` result outside a wrapper in the 242 `.html` templates, the 2 inline templates and the 1 host binding, by the operator that consumes it. Its self-test flags the engineer's 12 lines: strict comparison, relational and arithmetic operators, unary `+`, `typeof`, a template literal and an assignment. At `9eb45d75` it finds 35 sites that can tell `null` from `undefined`: 32 strict comparisons and 3 `>` comparisons, and none of the other classes. 31 behave the same on 21 and 22, each listed with its other side and the reason. The 4 that differ are C1's.
+- **What changes.** The spec plan gains B3 and the coverage table its row (19 rows). A9 admits the four wrappers and four `data-cy` attributes in `account-merge.page.html`, one of F3's 19 files, which now has 57 wrapper lines in all. `cypress/e2e/accounts/account-merge.cy.ts` is a new spec file. The commit sequence gains commit 9.
+- **Placement.** Each wrapper goes around the operand that holds the `?.`. Rejected: `?? null` on the operand. It gives the same value, but §1.3's later audit removes wrappers by their marker, and these four belong in that audit.
+- **Evidence.** The fix changes the build, so the checks that read `src` or `dist` are re-run and pinned at commit 9. The checks that read only the lock or the lint configuration stand at `99aa9ef4`.
+- **A correction.** The migration double-wrapped 5 lines, not 4 as the run recorded: `scheduler-calendar.component.html:148`, `:268` and `:290`, and `scheduler-order.component.html:205` and `:327`. A nested wrapper compiles the same as a single one.
 
 ### Unverified
 
