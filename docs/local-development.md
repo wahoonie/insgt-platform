@@ -21,6 +21,18 @@ Everything runs from one launcher and one Procfile.
 | `sidekiq`            | —    | `apps/insgt-api`                |
 | `site`               | 8080 | `functions/insgt-site-sls`      |
 
+The `ops` line sets its port twice, and both are needed:
+
+    ops: cd apps/insgt-ops && PORT=4300 exec ./node_modules/.bin/ng serve --host 0.0.0.0 --port 4300
+
+foreman gives each process a `PORT` of its own (5400 for `ops`), and from
+Angular 22 the dev server takes `PORT` from the environment over an explicit
+`--port` (`@angular/build` 22.3.0, `src/builders/dev-server/options.js:75–83`).
+Without `PORT=4300` in the line, ops serves on 5400, and Cypress, whose base
+URL is 4300, cannot reach it. `Procfile.dev` is gitignored, so this file is the
+record of that line. The other Angular apps need the same prefix when they
+reach Angular 22.
+
 Names may be spelled with hyphens: `bin/dev virtual-tour` and
 `bin/dev disclosure-gallery` both work.
 

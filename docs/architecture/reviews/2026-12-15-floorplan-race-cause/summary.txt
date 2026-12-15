@@ -1,0 +1,20 @@
+Floor-plan race: cause and fix, 2026-12-15
+Server: in-container `bin/dev api ops sidekiq`, ops dev server on 4300 serving the insgt-ops
+checkout at chore/dependency-upgrade-slice-3 5e861774, with uncommitted changes to the
+processing dashboard. Each run: xvfb-run -a npx cypress run --browser electron, from
+apps/insgt-ops, with --config specPattern=<scratch file> --spec <scratch file>, no retries.
+The scratch path and the specPattern override make these not a formal K1 v10 reading.
+
+layout-*.json      layout-diagnostic.cy.js, the first floorplan-list test's stubs plus a
+                   per-frame sampler. Card top 659 -> 886 px in a 720 px container, each run,
+                   when app-order-urls grows 26 -> 285 px. delay-2000 holds GET /order_urls
+                   back 2 s: the shift moves from 832 ms to 2787 ms. The seed order returns
+                   2 ungrouped order urls. (run-1 predates the per-card heights.)
+original-run-N     floorplan-list.cy.ts as on main and slice 3: 5 of 8 passed. Run 2 failed at
+                   :134, runs 4, 5 and 6 at :147, each with the recorded clipped text.
+wait-only-run-1    the fix without scrollIntoView: :140 and :153 (the card checks in tests 4
+                   and 5) failed, so the settled layout fails be.visible.
+draft-run-N        the fix before its comment was reworded: 10 of 12 fully green. Runs 8 and
+                   10 failed in signIn's beforeEach, "cy.click() failed because this element
+                   is `disabled`" on the sign-in button; the card checks before it passed.
+07e4f805-run-N     the committed spec, byte-identical, copied to the scratch folder: 8 of 8.

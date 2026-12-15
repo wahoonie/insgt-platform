@@ -1,0 +1,77 @@
+Warning: The allowCypressEnv configuration option is enabled. This allows any browser code to read values from Cypress.env(). This is insecure and will be removed in a future major version.
+
+1. Replace Cypress.env() calls with cy.env() (for sensitive values) or Cypress.expose() (for public configuration)
+2. Set allowCypressEnv: false in your Cypress configuration to disable Cypress.env()
+
+Learn more: https://on.cypress.io/cypress-env-migration
+
+[cypress] ACCOUNT_PASSWORD not set (checked the environment and .env); falling back to the passwords in cypress.env.json
+
+================================================================================
+
+  (Run Starting)
+
+  ┌────────────────────────────────────────────────────────────────────────────────────────────────┐
+  │ Cypress:        15.19.0                                                                        │
+  │ Browser:        Electron 138 (headless)                                                        │
+  │ Node Version:   v22.24.0 (/home/vscode/.local/share/mise/installs/node/22.24.0/bin/node)       │
+  │ Specs:          1 found (original.cy.ts)                                                       │
+  │ Searched:       /tmp/claude-1000/s/048065412550/scratchpad/fixed/original.cy.ts                │
+  └────────────────────────────────────────────────────────────────────────────────────────────────┘
+
+
+────────────────────────────────────────────────────────────────────────────────────────────────────
+                                                                                                    
+  Running:  original.cy.ts                                                                  (1 of 1)
+Browserslist: browsers data (caniuse-lite) is 12 months old. Please run:
+  npx update-browserslist-db@latest
+  Why you should do it regularly: https://github.com/browserslist/update-db#readme
+
+
+  Floor plan list
+    ✓ lists the floor plans for the input order and notifies the agent (3468ms)
+    ✓ saves a level type change (2588ms)
+    ✓ enters and leaves sort mode (2626ms)
+    ✓ keeps the uploader but offers no notify or sort when the order has no floor plans (2392ms)
+    1) keeps the card and the uploader when the collection request fails
+
+
+  4 passing (17s)
+  1 failing
+
+  1) Floor plan list
+       keeps the card and the uploader when the collection request fails:
+     AssertionError: Timed out retrying after 4000ms: expected '<div.app-card.ng-star-inserted>' to be 'visible'
+
+This element `<div.app-card.ng-star-inserted>` is not visible because its content is being clipped by one of its parent elements, which has a CSS property of overflow: `hidden`, `clip`, `scroll` or `auto`
+      at Context.eval (webpack://insight-ops/../../../tmp/claude-1000/s/048065412550/scratchpad/fixed/original.cy.ts:147:41)
+
+
+
+
+  (Results)
+
+  ┌────────────────────────────────────────────────────────────────────────────────────────────────┐
+  │ Tests:        5                                                                                │
+  │ Passing:      4                                                                                │
+  │ Failing:      1                                                                                │
+  │ Pending:      0                                                                                │
+  │ Skipped:      0                                                                                │
+  │ Screenshots:  0                                                                                │
+  │ Video:        false                                                                            │
+  │ Duration:     17 seconds                                                                       │
+  │ Spec Ran:     original.cy.ts                                                                   │
+  └────────────────────────────────────────────────────────────────────────────────────────────────┘
+
+
+================================================================================
+
+  (Run Finished)
+
+
+       Spec                                              Tests  Passing  Failing  Pending  Skipped  
+  ┌────────────────────────────────────────────────────────────────────────────────────────────────┐
+  │ ✖  original.cy.ts                           00:17        5        4        1        -        - │
+  └────────────────────────────────────────────────────────────────────────────────────────────────┘
+    ✖  1 of 1 failed (100%)                     00:17        5        4        1        -        -  
+
