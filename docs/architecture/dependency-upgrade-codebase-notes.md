@@ -188,6 +188,36 @@ Angular 22.3.2, built by `@angular/build` 22.3.0 with TypeScript 6.0.3. Node v22
 
 **Hashed names move with `node_modules`' location** (design §6.7). A copy with its own `node_modules` builds the tree's names; a copy whose `node_modules` is a symlink into the tree does not, though the content is the same. Compare such builds with the hashed names normalized, never by name.
 
+## Baselines slice 5 reproduces (slice 4, insgt-ops `1641796b`, 2026-12-15)
+
+Angular 22.3.2 with zone.js 0.16.3 and ng2-charts 11.0.0, built by `@angular/build` 22.3.0 with TypeScript 6.0.3. Node v22.24.0, npm 10.9.9. Real-tree builds ran as `CI=true npm run build:prod`. Every check ran at `1641796b`.
+
+| Check | Command | Recorded |
+| :-- | :-- | :-- |
+| Lint | `npx ng lint --format json`, counted by extension | exit 0, **0 findings**, **951 `.ts`, 242 `.html`** (slice 4 adds no linted file: the chart cases are in an existing spec) |
+| Lint can fail | the planted trio on a copy, at `c9695e67` | exit 1, `3 problems`: two `template/no-negated-async`, one `no-input-rename` (`26:10`: the plant is on `localState`, line 26). The lint configuration is unchanged since |
+| Unit | `npm run test` | 49 files, **698 tests**, exit 0 |
+| Type check | `npx tsc -p src/tsconfig.app.json --noEmit`; the same for `cypress/tsconfig.json` | both exit 0, with no `skipLibCheck` and no `chart.js/dist/types/utils` `paths` entry |
+| Production build | `CI=true npm run build:prod` | exit 0; **initial total 2.80 MB raw**, 604.08 kB transfer; **10 warnings**, the same three budget and seven `is not ESM` warnings; `polyfills-JM43HSLT.js` **35.88 kB** (34.59 kB at `c9695e67`) |
+| Cypress | `xvfb-run -a npm run test:e2e` against `bin/dev api ops` | exit 0, **70 specs, 512 tests**, all passing, 21 min 17 s: slice 3's 507 plus B1–B5. `floorplan-list.cy.ts` passed, read as K1 v17 reads it |
+| K2 | `npm ls --all`; a non-forced reinstall with `--before=2026-12-08T15:00:00Z`; `npm ci` on a copy | all exit 0; the reinstall prints "up to date" and leaves the lock (`4000d3fd…`) byte-identical |
+| K3 | `ls dist`; the inline-script and handler greps; the unhashed-file `command find` | the four control files at the root, no `dist/browser/`; one inline `<script>`, equal to the pinned text; no inline handler; no modulepreload link; 4 unhashed files beside the 4 control files; **168 chunks, all `chunk-[A-Z0-9]{8}.js`** |
+| K4 | `overrides` removed on a copy | `ERESOLVE`, exit 1: `vitest@4.1.10` against the root's `@types/node@12.20.55` |
+| K7 | `node scripts/rehearse-update.mjs --from c9695e67`; `… error-report`, both with no prefix | 3 passing: reload 34.3 s, open tab 302 s, reverse 302 s; error report 8 of 8; build B 168 chunks, none outside the pattern. Build A (`c9695e67`) has `polyfills-4CM4QRSW.js`, 34.59 kB; build B has `polyfills-CGED6F7O.js`, 35.88 kB, a different hash from the tree's `polyfills-JM43HSLT.js` because of the copy's `node_modules` symlink |
+| K8 | the dated list against `c9695e67`'s lock | 3 entries with a new version: zone.js 0.16.3 (2026-09-02T21:25Z), ng2-charts 11.0.0 (2026-09-29T12:07Z), es-toolkit 1.53.2 (2026-11-06T09:29Z, added); none after the cutoff `2026-12-08T15:00:00Z` |
+
+## What slice 4 changed in insgt-ops (lines at `1641796b`)
+
+| Where | What | Commit |
+| :-- | :-- | :-- |
+| `scripts/rehearse-update.mjs:226` | each copy builds with `npm run build:prod`, not a bare `ng build`; the `ng` constant that build used is gone | `230d3e77` |
+| `cypress/e2e/account-metrics/account-metrics.cy.ts:66`, `:232`, `:249`, `:266`, `:280`, `:309`; helpers from `:342` | a second account (85) and its trend; B1 the trend drawn into the chart, B2 the legend below the plot, B3 the series painted, B4 a new chart for the second account, B5 the same chart updated in place; `TrendChart`, `AngularDevGlobal`, `AccountMetricsState`, `devGlobalOf`, `chartOn`, `withTrendChart`, `turnaroundData`, `expectPainted`, `expectSeriesDrawn` (`:406`, review round 1) and `expectMonthAxis` (`:426`, review round 2) | `41babfc1` |
+| `package.json:72`; `package-lock.json` | `"zone.js": "~0.16.3"` | `737d2946` |
+| `package.json:66`; `package-lock.json`; `tsconfig.json` | `"ng2-charts": "^11.0.0"`, with `es-toolkit` 1.53.2; the `chart.js/dist/types/utils` `paths` entry and its comment deleted | `7d935682` |
+| `src/app/core/errors/honeybadger-error-handler.ts:40–47`; `cypress/rehearsal/error-report.cy.ts:141–145`, `:168–171` | comments cite zone.js 0.16.3's lines (*Error reporting*); no code changed | `1641796b` |
+
+**The chart spec reads the chart through Angular's dev-mode global.** `chartOn` (`:368`) takes the `BaseChartDirective` from `window.ng.getDirectives(canvas)` and its `chart`; B5 sets the component's `state` signal through `window.ng.getComponent` and runs `window.ng.applyChanges`. Both exist only in a development build, which the dev server is; in a production build `window.ng` is undefined and every chart case fails.
+
 ## The control-flow migration's result (slice 2, for slice 10)
 
 Slice 2's `ng update` ran `@angular/core`'s `control-flow-migration` (trial 2, and the real run on 2026-12-08), and the slice dropped its commit whole (design D18; slice 2 plan, F5). What it did, for slice 10:
@@ -240,8 +270,8 @@ Slice 2's `ng update` ran `@angular/core`'s `control-flow-migration` (trial 2, a
 
 Facts the code rests on, at the installed versions:
 
-- **zone.js 0.15.1 hands `ErrorHandler` the original rejected value, not its `Uncaught (in promise)` wrapper.** It reads `__zone_symbol__DISABLE_WRAPPING_UNCAUGHT_PROMISE_REJECTION` with `!== false` (`zone.js:2305`), so `throwOriginal` is set (`:2477–2481`) and the drain throws the original (`:2324–2329`). Nothing in `src/` or Angular sets the flag. If it is ever set to `false`, the wrapper — whose message holds the JSON of the rejected value — would be sent; the rehearsal's in-zone rejection case goes red if it is.
-- **The `unhandledrejection` listener covers native promises only.** A zone-aware rejection inside Angular's zone goes to `ErrorHandler`. Outside it, zone.js logs `console.error(<value>)` and calls no `window` listener (`zone.js:2263–2285`, `:2320–2346`; why the dispatch fails is unverified), so it is not reported. The rehearsal pins this as a `FLAGGED DEFECT` case.
+- **zone.js 0.16.3 hands `ErrorHandler` the original rejected value, not its `Uncaught (in promise)` wrapper.** It reads `__zone_symbol__DISABLE_WRAPPING_UNCAUGHT_PROMISE_REJECTION` with `!== false` (`fesm2015/zone.js:1897`), so `throwOriginal` is set (`:2039–2041`) and the drain throws the original (`:1915–1920`). *Slice 4:* these are 0.16.3's lines; 0.15.1 had the same statements at `:2305`, `:2477–2481` and `:2324–2329` (slice 4 plan, F3). Nothing in `src/` or Angular sets the flag. If it is ever set to `false`, the wrapper — whose message holds the JSON of the rejected value — would be sent; the rehearsal's in-zone rejection case goes red if it is.
+- **The `unhandledrejection` listener covers native promises only.** A zone-aware rejection inside Angular's zone goes to `ErrorHandler`. Outside it, zone.js logs `console.error(<value>)` and calls no `window` listener (0.16.3 `fesm2015/zone.js:1858–1876`, `:1911–1936`; 0.15.1 `:2263–2285`, `:2320–2346`; why the dispatch fails is unverified), so it is not reported. The rehearsal pins this as a `FLAGGED DEFECT` case.
 - **Angular 19.2.19 runs app initializers and the root bootstrap inside `_callAndReportToErrorHandler`** (`core.mjs:35895–35927`, the function at `:35945–35962`). A failure while the bundle's modules load, or before the module injector can yield an `ErrorHandler`, is reported nowhere.
 - **A notice never carries the referrer.** Honeybadger 6.17.4 adds `document.referrer` after every `beforeNotify` handler (`dist/browser/honeybadger.js:3362`) and merges `notice.cgiData` over it (`:3376`); `scrubNotice` sets `HTTP_REFERER` to `undefined`. Added after review round 1.
 - **The library's logger is silent.** It defaults to `console` (`:1276`) and logs a refused request with `warn` (`:2124`) and a failed one with `error` (`:2136`). Added after review round 1.
@@ -294,6 +324,13 @@ What the rehearsal needs from Cypress, each learned from a failed run:
 - **Proven on Angular 20 before any `ng update`.** Without the refusal, `--skip-build` with `--from` or `--patch` ran Cypress on whatever builds were there (exit 3). With it, the command exits 2 before Cypress starts. With `src/main.ts` broken by `--patch`, the forward cases go red at "Sign in" only, and the reverse case at "worker controlling the page", because B never registers a worker.
 - **Results at slice 2's final HEAD `edbac34a`**, with A built from `bf42c287` (production's Angular 20 build): 3 passing (reload 40 s, open tab 302 s, reverse 302 s). The update log ran `85209616…` → `056d5d37…` (navigation, then idle) and back (idle). The error report: 8 of 8.
 - **The worker at 21.2.26:** the spec's comment (`:138–140`) now names `handleFetch` and `assignVersion` in place of 19.2.19's line numbers. The rehearsal passes on 21's worker, so the debug text it parses still reads; it was not diffed against 20.3.35.
+
+### Slice 4: the copy builds through `build:prod` (`230d3e77`; lines at `1641796b`)
+
+- **Every build the script makes runs `npm run build:prod`:** `--from`'s build A (`scripts/rehearse-update.mjs:196`), the tree's build (`:212`) and each copy (`:226`). The unused `ng` constant is gone. So K7 and `error-report` run with no `NG_BUILD_OPTIMIZE_CHUNKS` prefix (design §6.0, v19).
+- **The red, at `c9695e67`, without the prefix:** build B had 117 chunks, 114 of them outside `[A-Z0-9]{8}` (for example `chunk-B0Q_Osdq.js`), while the three cases still passed. The chunk-name condition is what catches it.
+- **At `230d3e77`, no prefix:** 3 passing (reload 33.7 s, open tab 302 s, reverse 302 s); build B 168 chunks, none outside; `error-report` 8 of 8. At the final HEAD: 3 passing (reload 34.3 s, open tab 302 s, reverse 302 s), build B 168 chunks, none outside; `error-report` 8 of 8.
+- **The copies still reach `node_modules` through a symlink,** so build B's hashed names differ from the tree's (design §6.7).
 
 ## Icons under angular-fontawesome 3 (slice 1)
 
@@ -365,6 +402,12 @@ Each was broken on purpose and went red: the week view's `[events]` binding, `ng
 - **The merge spec picks a team through the DOM's shape.** `cypress/e2e/accounts/account-merge.cy.ts` clicks the overlay before a team's edit link (`.parent().prev()`) and types into `#bogusTerm` and `#destinationTerm`, because slice 3's lift covered `data-cy` on the four rows alone. Two `data-cy` attributes on the overlays would replace both.
 - **`.npmrc`-less copies resolve Font Awesome from the public registry.** A `git archive` copy of the repo lacks the untracked registry setting for the `@fortawesome` scope, so an install there writes `registry.npmjs.org` into `angular-fontawesome`'s `resolved` line, with the same integrity. A trial that will be compared with the real lock has to be an rsync copy.
 
+## Found, not fixed (slice 4)
+
+- **The account page's empty metrics card sits below the scrolling container** (the verification gate's spot check 5b). Once the page settles, with the card's top scrolled into view, the empty state's top is 908.75 px below the container's top in a 720 px container (scrollHeight 2104, scrollTop 1086), so a `be.visible` on it fails unless the element itself is scrolled into view. Measured settled on both builds, `c9695e67` and `3394f5a0`, three runs each: 621 elements, every top and height equal. The first reading had differed by 146.5 px because it sampled during load: the page's `scrollHeight` ran 2250 → 2104 in one `c9695e67` run and was 2104 from the first sample in the other five (`scrollHeight` series: `c9695e67` 2104 | 2104 | 2250 → 2104; `3394f5a0` 2104 | 2104 | 2104). The slice changes neither.
+- **The landing page requests the processing queue before a hash navigation.** A run that signs in and then sets the hash records `GET /orders/outstanding_processing` from the default landing page first. In the settled comparison above it appeared in one `c9695e67` run, so that run saw 15 responses to the others' 14. Compare two builds' API responses from the account page's own requests, not from the sign-in onward.
+- **`src` imports `lodash-es` in 48 files and `lodash/*` in none.** So `tsconfig.json`'s `lodash/*` `paths` entry (`:28–29`, mapping to `@types/lodash-es`) has no importer. `angular.json:55` lists `lodash` in `allowedCommonJsDependencies`. `lodash-es` stays a direct dependency (`^4.17.21`, resolving 4.17.23); ng2-charts 11 no longer uses it.
+
 ## Build comparisons and the shell (slice 2a)
 
 - **Builds are compared on one filesystem.** A production build of one commit in the Mac-mounted tree and one on the container's own filesystem (the scratchpad) differ in `3rdpartylicenses.txt` alone: the second lacks the license text of `retry`, `p-retry`, `is-network-error` and `qrcode`, 49 lines. Every hashed file is the same. *Inference:* those packages' license files have lower-case names, which the Mac's case-insensitive mount finds and the container's filesystem does not. So D15 item 5's comparison is made between two exports on the container's filesystem, each with its own `npm ci` (design D15 item 5, v12). Three builds of one commit made there were identical file for file.
@@ -396,6 +439,7 @@ Starts at the first production hour the handler is live, and only once post-depl
   - The subscription page does not show retention; Team is listed at 90 days. So a fault from the window's first day, 2026-12-02, may leave Honeybadger in early March 2027.
   - This list therefore stays the durable record of the baseline.
 - **At slice 1's handoff, 2026-12-07.** The session cannot read Honeybadger, so the list stands as the engineer left it the same day: no fault in the window except the deploy check 135960390. The engineer checks it again before deploying slice 1 (the handoff), and the faults seen up to that deploy are the Angular 19 baseline.
+- **At slice 4's start and handoff, 2026-12-15.** The session cannot read Honeybadger, so the list stands as slice 3's post-deploy check 8 left it: no unresolved, unignored fault (*Slice 3's deploy*). Slice 3's soak is open. The engineer reads the list again before slice 4's merge and deploy, which wait on that soak (design D15 item 1).
 
 ## Slice 1's deploy
 
