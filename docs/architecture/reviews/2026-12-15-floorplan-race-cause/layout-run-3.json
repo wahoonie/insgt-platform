@@ -1,0 +1,155 @@
+{
+  "samples": [
+    {
+      "elapsed": 742,
+      "kind": "card",
+      "cardTop": 659,
+      "containerHeight": 720,
+      "container": "div"
+    },
+    {
+      "elapsed": 742,
+      "kind": "block",
+      "key": "1:app-floorplan-list<-0:div.grid.grid-cols-12.gap-2",
+      "from": null,
+      "to": 160
+    },
+    {
+      "elapsed": 742,
+      "kind": "block",
+      "key": "1:app-floorplan-list<-0:div.grid.grid-cols-12.gap-2 >> 0:app-order-url-groups-videos-list",
+      "from": null,
+      "to": 58
+    },
+    {
+      "elapsed": 742,
+      "kind": "block",
+      "key": "1:app-floorplan-list<-0:div.grid.grid-cols-12.gap-2 >> 1:app-order-url-groups-zillow3d-list",
+      "from": null,
+      "to": 58
+    },
+    {
+      "elapsed": 742,
+      "kind": "block",
+      "key": "1:app-floorplan-list<-0:div.grid.grid-cols-12.gap-2 >> 2:app-order-url-groups-matterports-list",
+      "from": null,
+      "to": 58
+    },
+    {
+      "elapsed": 742,
+      "kind": "block",
+      "key": "1:app-floorplan-list<-0:div.grid.grid-cols-12.gap-2 >> 3:app-order-urls",
+      "from": null,
+      "to": 26
+    },
+    {
+      "elapsed": 742,
+      "kind": "block",
+      "key": "5:div.mat-mdc-tab-body-wrapper<-0:mat-tab-header.mat-mdc-tab-header",
+      "from": null,
+      "to": 48
+    },
+    {
+      "elapsed": 742,
+      "kind": "block",
+      "key": "5:div.mat-mdc-tab-body-wrapper<-0:mat-tab-header.mat-mdc-tab-header >> 0:div.mat-mdc-tab-header-pagination-chevron",
+      "from": null,
+      "to": 0
+    },
+    {
+      "elapsed": 742,
+      "kind": "block",
+      "key": "5:div.mat-mdc-tab-body-wrapper<-0:mat-tab-header.mat-mdc-tab-header >> 1:div.mat-mdc-tab-list",
+      "from": null,
+      "to": 48
+    },
+    {
+      "elapsed": 742,
+      "kind": "block",
+      "key": "5:div.mat-mdc-tab-body-wrapper<-0:mat-tab-header.mat-mdc-tab-header >> 2:div.mat-mdc-tab-header-pagination-chevron",
+      "from": null,
+      "to": 0
+    },
+    {
+      "elapsed": 742,
+      "kind": "block",
+      "key": "6:mat-tab-group.mat-mdc-tab-group.mat-primary.mat-mdc-tab-group-dynamic-height<-0:div.grid.gap-2.grid-cols-12",
+      "from": null,
+      "to": 374
+    },
+    {
+      "elapsed": 742,
+      "kind": "block",
+      "key": "6:mat-tab-group.mat-mdc-tab-group.mat-primary.mat-mdc-tab-group-dynamic-height<-0:div.grid.gap-2.grid-cols-12 >> 0:app-order-summary",
+      "from": null,
+      "to": 358
+    },
+    {
+      "elapsed": 742,
+      "kind": "block",
+      "key": "6:mat-tab-group.mat-mdc-tab-group.mat-primary.mat-mdc-tab-group-dynamic-height<-0:div.grid.gap-2.grid-cols-12 >> 1:app-order-cart",
+      "from": null,
+      "to": 159
+    },
+    {
+      "elapsed": 742,
+      "kind": "block",
+      "key": "8:ng-component.ng-star-inserted<-0:router-outlet.ng-tns-c3658497926-0",
+      "from": null,
+      "to": 0
+    },
+    {
+      "elapsed": 742,
+      "kind": "block",
+      "key": "9:main.bg-grey-50.ng-tns-c3658497926-0.ng-trigger<-0:header.ng-tns-c3658497926-0",
+      "from": null,
+      "to": 45
+    },
+    {
+      "elapsed": 742,
+      "kind": "block",
+      "key": "9:main.bg-grey-50.ng-tns-c3658497926-0.ng-trigger<-0:header.ng-tns-c3658497926-0 >> 0:mat-toolbar.mat-toolbar.select-none.bg-white",
+      "from": null,
+      "to": 45
+    },
+    {
+      "elapsed": 811,
+      "kind": "card",
+      "cardTop": 886,
+      "containerHeight": 720,
+      "container": "div"
+    },
+    {
+      "elapsed": 811,
+      "kind": "block",
+      "key": "1:app-floorplan-list<-0:div.grid.grid-cols-12.gap-2",
+      "from": 160,
+      "to": 387
+    },
+    {
+      "elapsed": 811,
+      "kind": "block",
+      "key": "1:app-floorplan-list<-0:div.grid.grid-cols-12.gap-2 >> 3:app-order-urls",
+      "from": 26,
+      "to": 285
+    }
+  ],
+  "requests": [
+    {
+      "url": "/sessions",
+      "start": 2355,
+      "end": 2583
+    },
+    {
+      "url": "/users/self",
+      "start": 2591,
+      "end": 2650
+    },
+    {
+      "url": "/users/self",
+      "start": 2960,
+      "end": 3006
+    }
+  ],
+  "samplerStart": 3034
+}
