@@ -461,3 +461,26 @@ Starts at the first production hour the handler is live, and only once post-depl
 - **Soak (design D15 item 3): open.** One full working day of staff use on 9.73.0 after Friday's deploy, with no error class outside the baseline window. A notice of either fault above after 15:31:51 UTC counts against it unless the engineer records that fault as pre-existing.
 - **Production's commit for K7's `--from` is now `bf72340b`**, an Angular 21.2.26 build.
 - **Slice 3 branches from `bf72340b`.** Slice 2b was merged before slice 3 started, so v13's one-off re-cut from 2b's HEAD no longer applies, and slice 3 branches from the merge as D15 item 1 says. Its branch was still at `4525d342` with no commits on 2026-12-11. Its trial lock and S1 hashes, taken on `4525d342`, are taken again. Its deploy waits for 2b's soak.
+
+## Slice 3's deploy
+
+- **Deploy:** 9.74.0 on 2026-12-15, between 15:05:55 UTC (10:05:55 EST, a Tuesday; the `Release 9.74.0` commit) and 15:07:29 UTC (the first update logged in a staff tab, below). `sha=c9695e67` on `main`, tag `v9.74.0`; `Release 9.74.0` changes only the `version` in `package.json` and `package-lock.json`. The release id and the invalidation id were not given; the release before it, 9.73.1, is `0d290208` and is the rollback target.
+  - Merged since 9.73.1, in order, each a merge commit on `main`:
+    - `0482006f` — `fix/toast-null-error` (`2c4c8d0f`, "fix: show toasts whose error is null or a single string").
+    - `a668bb61` — `fix/floorplan-list-race` (`07e4f805`, the v17 fix).
+    - `e40c836b` — `fix/processing-dashboard-ng0100` (`4b3a318e`, `119f27f5`).
+    - `702ce17d` — `chore/dependency-upgrade-slice-3` at `5e861774`: the reviewed `defc139e` plus `8343bf54` and `5e861774`, which change only `.claude/skills/insgt-ops-angular-developer/SKILL.md`.
+  - None of the three fix branches went through slice 3's review or its K-checks at `defc139e`; they joined it at the merge.
+- **Post-deploy checks (slice 3 plan, *Post-deploy verification*), as the engineer reported them on 2026-12-15, in a production tab unless stated:**
+  - 1 — `document.querySelector('[ng-version]').getAttribute('ng-version')` → `'22.3.2'`. Passed.
+  - 2 — `JSON.parse(localStorage.getItem('insgt-ops.app-update.log')).at(-1)` → `outcome: 'reloading'`, `trigger: 'visibility'`, `fromHash: '3ec023a2cd47d3f9a3436df52bdd3697701a8974'`, `toHash: '7c83d2720185a5e86fd9ab07838dab524638b16d'`, `at: 1797347249406` (15:07:29 UTC), `reason: null`. Passed.
+  - 3 — `curl -sI https://ops.insightphotos.net/ngsw.json | grep -i cache-control` from the Mac → `cache-control: no-cache`. Passed.
+  - 4 — the `styles-` stylesheet's `[media, hasAttribute('data-beasties-media')]` → `['all', false]`. Passed.
+  - 5 — 86 `chunk-*.js` resource entries after visiting several lazy routes, none outside `/chunk-[A-Z0-9]{8}\.js$/`. Passed.
+  - 6 — `xmlhttprequest` and `fetch` resource entries grouped by host: 41 `xmlhttprequest` to `api.insightphotos.net`, 3 to `maps.googleapis.com`, no `fetch`. Passed. The 403 toast was not exercised in production: no refused request can be raised there on demand. It rests on `cypress/e2e/http-errors/forbidden-toast.cy.ts`, which passed in the full run at `defc139e` (70 specs, 507 of 507).
+  - 7 — the watch items (plan D-e), walked by the engineer: change detection on the processing queue's filters, a dialog form's validation and the scheduler's order panel; the scheduler calendar's month and week views and its tooltip; the tag-photo select's typeahead; an upload through ng2-file-upload and one through Uppy; a QR code dialog; the merge page's orders link and its rows for a team with no owner; the map. All passed. The 403 toast is under check 6.
+  - 8 — Honeybadger, unresolved and unignored, newest first → "No Results". Neither of the two `TypeError`s recorded under *Slice 2b's deploy* is open there. Read once, soon after the deploy; it is not the soak.
+  - 9 — `document.querySelectorAll('link[rel=modulepreload]').length` → `0`. Passed.
+- **Soaks before this deploy:** slice 2's and slice 2b's were not recorded as passed in this file before 9.74.0 shipped, which D15 item 1 asks a deploy to wait for. Whether they passed is the engineer's to record.
+- **Soak (design D15 item 3): open.** One full working day of staff use on 9.74.0, with no error class outside the baseline window.
+- **Production's commit for K7's `--from` is now `c9695e67`**, an Angular 22.3.2 build.
