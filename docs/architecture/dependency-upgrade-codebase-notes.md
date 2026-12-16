@@ -247,7 +247,13 @@ ESLint 10.16.0 and `@typescript-eslint/parser` 8.75.0 on Angular 22.3.2, angular
 | `package.json:99`; `package-lock.json` | `"eslint": "^10.16.0"` (was `^9.28.0`, 9.39.3 installed); `@eslint/eslintrc` and `@eslint/js` leave the lock | `b6d7f8d6` |
 | `package.json:95`; `package-lock.json` | `"@typescript-eslint/parser": "^8.75.0"` (was `^8.33.1`, 8.68.0 installed), its six nested `@typescript-eslint` copies at 8.75.0; the hoisted `minimatch` 10.2.4 → 11.0.12, and the 11.0.9 copy under the hoisted `typescript-estree` 8.74.0 removed | `02d722d4` |
 
-`eslint.config.js`, `knip.jsonc` and every file under `src` and `cypress` are unchanged. ESLint 10.16.0 loads `file-entry-cache` and 11 more modules of its cache subtree on every run, caching or not (`lib/eslint/eslint-helpers.js:23` → `lib/cli-engine/lint-result-cache.js:13`; slice 5 plan F5). That subtree is the keyv/cacheable family of the 2026-08-04 compromise; design §6.9 has the versions, the advisories and why the lock is clear of them.
+`eslint.config.js`, `knip.jsonc` and every file under `src` and `cypress` are unchanged. ESLint 10.16.0 loads `file-entry-cache` and 11 more modules of its cache subtree on every run, caching or not (`lib/eslint/eslint-helpers.js:23` → `lib/cli-engine/lint-result-cache.js:13`; slice 5 plan F5). That subtree is the keyv/cacheable family of the 2026-08-04 compromise. The reading, 2026-12-16:
+- `npm view <pkg> time --json` dates the six bad releases to that morning: `file-entry-cache` 11.1.6, `flat-cache` 6.1.24, `cacheable` 2.5.1, `@cacheable/memory` 2.2.1, `@cacheable/utils` 2.5.1 and `keyv` 6.0.0.
+- `npm view <pkg> versions --json` lists none of them.
+- OSV MAL-2026-11970 (GHSA-qp89-2g43-jg8j, `file-entry-cache` 11.1.6) and MAL-2026-11971 (GHSA-8jxr-wprf-45g8, `flat-cache` 6.1.24) describe a `preinstall` hook and a credential stealer.
+- The lock holds 11.1.5 and 6.1.23.
+
+Design §6.9 has the times, the ranges and why the lock is clear of them.
 
 ## The control-flow migration's result (slice 2, for slice 10)
 
