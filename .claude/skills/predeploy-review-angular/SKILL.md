@@ -86,12 +86,34 @@ Reviewing the changes about to ship. Read only — do not edit, stage, or commit
 An independent model reviewing the same diff. Run it **after** finishing §2–§5 so
 Codex's findings don't anchor yours — the value is in the disagreement.
 
+- Codex runs in a detached worktree at HEAD, never in `$REPO_DIR`. The working
+  tree holds untracked files that must not reach an outside model: insgt-ops'
+  `.npmrc` (the Font Awesome registry setting) and `cypress.env.json` (the
+  Cypress users), insgt-app's `.env` and `.npmrc`. A worktree holds tracked
+  files only, and `git diff` and `git log` still resolve in it. The commands
+  below and the verification after the run are `codex-review`'s worktree mode
+  (*Per-repo run*); that skill owns them. Use the worktree even where its
+  sandbox probe chooses `read-only`: a read-only run on the real tree can
+  still read those files.
+
+  ```bash
+  SHA=$(git -C "$REPO_DIR" rev-parse HEAD)
+  WT="/tmp/codex-review-wt-$REPO-$SHA"
+  git -C "$REPO_DIR" status --porcelain   # record it; compare after the run
+  git -C "$REPO_DIR" worktree prune
+  [ -d "$WT" ] || git -C "$REPO_DIR" worktree add --detach "$WT" "$SHA"
+  ```
+
+  The worktree is HEAD: uncommitted changes are not in it, so if the tree is
+  dirty, say so in the output. Never hand Codex an rsync copy of the tree; it
+  carries the untracked files along.
 - Run exactly one invocation, non-interactively (`codex exec`, never the TUI —
   it will hang the bash call). Write to a file with `-o`, not stdout, so the
   review doesn't flood the context:
 
   ```bash
-  codex exec -C "$REPO_DIR" -s danger-full-access \
+  rm -f "/tmp/codex-review-$REPO.md"
+  codex exec -C "$WT" -s danger-full-access \
     -o "/tmp/codex-review-$REPO.md" \
     "Pre-deploy review of \`git diff <prod-ref>...HEAD\` in this Angular repo.
      Do not modify files. Review for: NgRx correctness (effects must catch into
@@ -109,8 +131,15 @@ Codex's findings don't anchor yours — the value is in the disagreement.
 - `-s danger-full-access` is not laziness. Codex's `read-only` and
   `workspace-write` sandboxes shell out to bubblewrap, which cannot create a
   namespace inside this devcontainer — the run dies on `bwrap: No permissions to
-  create a new namespace` and produces no findings. Commit the repo first so any
-  stray write is recoverable, and check `git status` afterwards.
+  create a new namespace` and produces no findings. In the worktree a stray
+  write cannot reach the tree you ship from.
+- The `rm -f` is there because a `/tmp/codex-review-$REPO.md` left by an
+  earlier review would read as this one's if the run fails. Check the run's exit
+  status before reading the file.
+- After the run, the four checks of `codex-review`'s *Read-only verification*:
+  the worktree clean and at `$SHA`, the real repo's HEAD and
+  `status --porcelain` as before. If any fails, the run is invalid and its
+  findings are not used. Then `git -C "$REPO_DIR" worktree remove --force "$WT"`.
 - If `codex` is not installed or the run fails, report that under **Codex
   review** and continue — Codex is additive, never a gate.
 - Read `/tmp/codex-review-$REPO.md`. Triage **every** finding, verifying each
@@ -138,6 +167,7 @@ End with **Open questions** (need my decision) and a **Pre-deploy checklist**
 
 ## Non-goals
 No refactoring unrelated to this diff. No lint/format fixes the tooling handles.
-No git-state changes, no file writes in the repo (the Codex output file in
-`/tmp` is the only write). Do not run Codex more than once per review or
+No git-state changes beyond the Codex worktree, added and removed in §6, and no
+file writes in the repo (the worktree and the Codex output file, both in
+`/tmp`, are the only writes). Do not run Codex more than once per review or
 against a different ref than the one under review.

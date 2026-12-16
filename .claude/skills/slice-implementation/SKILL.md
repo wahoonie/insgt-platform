@@ -110,7 +110,7 @@ A file that a later gate or check compares against (a trial's lockfile, a baseli
 
 Make the copy with anchored excludes, `rsync -a --exclude /dist --exclude /.angular --exclude /node_modules <tree>/ <copy>/`. An unanchored `--exclude dist` matches at every depth and drops `node_modules/*/dist`. Before the copy's first run, check it against the tree: `cmp` every path `git ls-files` lists, with none missing or different, and where `node_modules` is copied, the same file count in both. A run on a copy that fails this check is void. The run record lists its evidence files as void, beside the files that replace them, and no plan, report or write-back cites one.
 
-A copy handed to a reviewer is the opposite case: it is a `git archive`, so that nothing untracked leaves the tree.
+A copy handed to a reviewer is the opposite case: it is a `git archive` or a detached worktree (`codex-review`'s worktree mode), so that nothing untracked leaves the tree.
 
 **After a resume or a compaction**, before any other action: read the run record, then `git status` and `git log --oneline <base>..HEAD` in each repo. A row marked done whose spec or commit is no longer there reopens. Recheck what is stale or uncertain; do not rerun everything.
 
