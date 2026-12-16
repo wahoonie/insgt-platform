@@ -599,3 +599,11 @@ Starts at the first production hour the handler is live, and only once post-depl
 - **K6 smoke (A11), on the dev build before the deploy:** not recorded.
 - **Soak (design D15 item 3): open.** One full working day of staff use on 9.75.0, with no error class outside the baseline window. The deploy came before the working day started, so the soak can be decided at the end of 2026-12-16. The watch items to exercise on purpose (D15 item 4) are the trend chart, an upload and the Places suggestions.
 - **Production's commit for K7's `--from` is now `9b0e1474`**, a zone.js 0.16.3 build.
+
+## Slice 5's deploy
+
+- **None.** Slice 5's build is identical to production's (design D15 item 5, §6.9): it is merged with no version bump, not deployed and not soaked, and it does not hold the next slice's deploy. Its commits reach production with the next slice that deploys.
+- **Merged on 2026-12-16:** insgt-ops `219e0038` (20:46:27 UTC), which merges `02d722d4` into `9b0e1474` with no version bump, and platform `4f08ec2`. The merge's tree equals `02d722d4`'s (`git rev-parse 219e0038^{tree} 02d722d4^{tree}` prints `71f48145…` twice), and `origin/main` is at `219e0038`. Slice 6 branches from `219e0038`.
+- **Production is unchanged:** release `1797429162`, `9b0e1474`, 9.75.0. K7's `--from` commit stays `9b0e1474`, and the rollback target stays `1797347172`.
+- **Slice 4's soak at slice 5's merge: open, as last recorded** (*Slice 4's deploy*). No result has been recorded since. The session cannot read Honeybadger.
+- **The Mac's `node_modules`:** slice 5's `npm ci` ran in the container, so the Mac runs `npm ci` before its next insgt-ops build (*Found, not fixed (slice 5)*).
