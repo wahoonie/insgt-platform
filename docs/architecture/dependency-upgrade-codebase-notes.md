@@ -218,6 +218,43 @@ Angular 22.3.2 with zone.js 0.16.3 and ng2-charts 11.0.0, built by `@angular/bui
 
 **The chart spec reads the chart through Angular's dev-mode global.** `chartOn` (`:368`) takes the `BaseChartDirective` from `window.ng.getDirectives(canvas)` and its `chart`; B5 sets the component's `state` signal through `window.ng.getComponent` and runs `window.ng.applyChanges`. Both exist only in a development build, which the dev server is; in a production build `window.ng` is undefined and every chart case fails.
 
+## Baselines slice 6 reproduces (slice 5, insgt-ops `02d722d4`, 2026-12-16)
+
+ESLint 10.16.0 and `@typescript-eslint/parser` 8.75.0 on Angular 22.3.2, angular-eslint 22.8.0 and TypeScript 6.0.3. Node v22.24.0, npm 10.9.9. Real-tree builds ran as `CI=true npm run build:prod`. Every check ran at `02d722d4`, whose build equals production's `9b0e1474` (D15 item 5).
+
+| Check | Command | Recorded |
+| :-- | :-- | :-- |
+| Lint | `npx ng lint --format json`, counted by extension; the counting method is unchanged under ESLint 10, whose json formatter lists every examined file | exit 0, **0 findings**, **951 `.ts`, 242 `.html`**; `npm run lint` exit 0 |
+| Lint can fail | on a copy: the planted trio; a plant of one violation for each of the 15 rules at `error` (`src/app/planted-everything.{ts,html}`); the dot-file run | trio exit 1, `3 problems`, the base's messages compared whole; the plant 17 messages from 15 rules, 6 with `fix` and 4 with `suggestions`, byte-identical to the base's as whole json messages; dot-file run 951 / 242, and 953 / 245 without `'**/.*'` |
+| Rule-on counts | on a copy, one rule set to `error`: `@angular-eslint/prefer-inject`; `@angular-eslint/prefer-on-push-component-change-detection`; `@angular-eslint/template/prefer-control-flow` | **839**, **201**, **1102**, each findings list identical to the base's by `diff` on `path:line:column rule` |
+| Resolved config | `npx eslint --print-config` for `src/app/shared/go-back.component.ts`, its inline template's virtual path and `src/app/app.component.html` | 17, 4 and 4 rules; against `9b0e1474` the one line that differs is `"parser": "typescript-eslint/parser@8.75.0"` (8.68.0 there) |
+| Unit | `npm run test` | 49 files, **698 tests**, exit 0 |
+| Type check | `npx tsc -p src/tsconfig.app.json --noEmit`; the same for `cypress/tsconfig.json` | both exit 0 |
+| Production build | `CI=true npm run build:prod` | exit 0; **initial total 2.80 MB raw**, 604.16 kB transfer (the same at `9b0e1474`; 604.08 kB at `1641796b`, before `Release 9.75.0`); **10 warnings**; `polyfills-JM43HSLT.js` 35.88 kB |
+| Cypress | `xvfb-run -a npm run test:e2e` against `bin/dev api ops`, restarted after the lock change | exit 0, **70 specs, 512 tests**, all passing, 20 min 13 s; `floorplan-list.cy.ts` 5 of 5 (K1 v17) |
+| K2 | `npm ls --all`; a non-forced reinstall with `--before=2026-12-09T14:00:00Z`; `npm ci` on a copy | all exit 0; the reinstall prints "up to date" and leaves the lock (`5fba0d2f…`) byte-identical |
+| K3 | `ls dist`; the inline-script and handler greps; the unhashed-file and chunk-name `find`s in design K3's v21 form | the four control files at the root, no `dist/browser/`; one inline `<script>`, equal to the pinned text; no inline handler; no modulepreload link; 4 unhashed files beside the 4 control files; **168 chunks, all `chunk-[A-Z0-9]{8}.js`** |
+| K4 | `overrides` removed on a copy | `ERESOLVE`, exit 1 |
+| K8 | the dated list against `9b0e1474`'s lock | 35 entries added or changed, none after the cutoff `2026-12-09T14:00:00Z`, the youngest `minimatch` 11.0.12 (2026-12-08T18:07Z); 26 removed; none with an install script |
+| Lock sources | every `packages` entry but the root: `resolved` under `https://registry.npmjs.org/`, `integrity` `sha512-` | 1042 of 1048; the 6 others are the Font Awesome Pro packages from `https://npm.fontawesome.com/`, the same 6 as at `9b0e1474` (1058 of 1064) |
+| knip | `npm run knip` | exit 1, output byte-identical to `9b0e1474`'s (`sha256` `cce40c26…`) |
+| npm audit | `npm audit`; `npm audit --omit=dev`; read only | 19 (9 moderate, 9 high, 1 critical); `--omit=dev` 6 (2 moderate, 4 high). Design §6.9 lists the 19 |
+
+## What slice 5 changed in insgt-ops (lines at `02d722d4`)
+
+| Where | What | Commit |
+| :-- | :-- | :-- |
+| `package.json:99`; `package-lock.json` | `"eslint": "^10.16.0"` (was `^9.28.0`, 9.39.3 installed); `@eslint/eslintrc` and `@eslint/js` leave the lock | `b6d7f8d6` |
+| `package.json:95`; `package-lock.json` | `"@typescript-eslint/parser": "^8.75.0"` (was `^8.33.1`, 8.68.0 installed), its six nested `@typescript-eslint` copies at 8.75.0; the hoisted `minimatch` 10.2.4 → 11.0.12, and the 11.0.9 copy under the hoisted `typescript-estree` 8.74.0 removed | `02d722d4` |
+
+`eslint.config.js`, `knip.jsonc` and every file under `src` and `cypress` are unchanged. ESLint 10.16.0 loads `file-entry-cache` and 11 more modules of its cache subtree on every run, caching or not (`lib/eslint/eslint-helpers.js:23` → `lib/cli-engine/lint-result-cache.js:13`; slice 5 plan F5). That subtree is the keyv/cacheable family of the 2026-08-04 compromise. The reading, 2026-12-16:
+- `npm view <pkg> time --json` dates the six bad releases to that morning: `file-entry-cache` 11.1.6, `flat-cache` 6.1.24, `cacheable` 2.5.1, `@cacheable/memory` 2.2.1, `@cacheable/utils` 2.5.1 and `keyv` 6.0.0.
+- `npm view <pkg> versions --json` lists none of them.
+- OSV MAL-2026-11970 (GHSA-qp89-2g43-jg8j, `file-entry-cache` 11.1.6) and MAL-2026-11971 (GHSA-8jxr-wprf-45g8, `flat-cache` 6.1.24) describe a `preinstall` hook and a credential stealer.
+- The lock holds 11.1.5 and 6.1.23.
+
+Design §6.9 has the times, the ranges and why the lock is clear of them.
+
 ## The control-flow migration's result (slice 2, for slice 10)
 
 Slice 2's `ng update` ran `@angular/core`'s `control-flow-migration` (trial 2, and the real run on 2026-12-08), and the slice dropped its commit whole (design D18; slice 2 plan, F5). What it did, for slice 10:
@@ -408,10 +445,25 @@ Each was broken on purpose and went red: the week view's `[events]` binding, `ng
 - **The landing page requests the processing queue before a hash navigation.** A run that signs in and then sets the hash records `GET /orders/outstanding_processing` from the default landing page first. In the settled comparison above it appeared in one `c9695e67` run, so that run saw 15 responses to the others' 14. Compare two builds' API responses from the account page's own requests, not from the sign-in onward.
 - **`src` imports `lodash-es` in 48 files and `lodash/*` in none.** So `tsconfig.json`'s `lodash/*` `paths` entry (`:28–29`, mapping to `@types/lodash-es`) has no importer. `angular.json:55` lists `lodash` in `allowedCommonJsDependencies`. `lodash-es` stays a direct dependency (`^4.17.21`, resolving 4.17.23); ng2-charts 11 no longer uses it.
 
+## Found, not fixed (slice 5)
+
+- **`cross-spawn` 7.0.6 is `npm audit`'s critical**, at the base and at HEAD. Its three advisories (GHSA-ghv9-86vm-4v8m, GHSA-m6qr-m48x-3xhh, GHSA-w3gc-668g-rf8f) are command and argument injection on Windows. It comes in through `cypress` and `eslint`, development dependencies only, so `npm audit --omit=dev` does not list it. ESLint 9.39.3 and 10.16.0 both ask `^7.0.6`, and 7.1.1 (2026-11-28) is inside that range. Moving it is a lock change outside slice 5's two packages.
+- **`DEPLOY.md:75`'s `find` lists every file in the container.** Under GNU find 4.10 the recorded K3 form lists 180 files of `02d722d4`'s `dist/` and counts 0 chunks in the pattern. It is right on the Mac, where BSD find reads it as written. Design K3 v21 has a form that runs unchanged in both places. `DEPLOY.md` was out of slice 5's scope.
+- **ESLint 10.17.0 would split `eslint-scope`.** It asks `^9.1.3`, and `@angular-eslint/template-parser` 22.8.0 pins 9.1.2 exactly. A lock refresh past slice 5's `--before` cutoff puts two copies in the tree (design D9 v21).
+- **The real tree's `node_modules` holds Linux bindings.** Slice 5 ran `npm ci` in the container on 2026-12-16, after the Mac's install for slice 4's deploy. The Mac runs `npm ci` before its next build, as D19's host block does before a deploy.
+- **The August versions are kept out by the registry and the lock, not by the ranges.** `file-entry-cache` 11.1.5 asks `flat-cache ^6.1.23`, `flat-cache` 6.1.23 asks `cacheable ^2.5.0`, and `cacheable` 2.5.0 asks `@cacheable/memory ^2.2.0` and `@cacheable/utils ^2.5.0`. Each range admits that package's compromised release (6.1.24, 2.5.1, 2.2.1, 2.5.1) if the registry listed it again. Any lock change in this subtree repeats slice 5's cache-family check (design §6.9).
+
+## The host port check (slice 5)
+
+- **A TCP connection through `host.docker.internal` does not show a host server.** VS Code's port forwarder holds the Mac's 4300 and 3000, so a connect to either succeeds with no server behind it. On 2026-12-16 the engineer's `lsof -iTCP:4300 -sTCP:LISTEN` and `:3000` on the Mac showed only `Code Helper` (pid 91605). A port nothing forwards (59999) is refused. Slice 4's plan F1 and slice 5's read the open ports as servers running on the host; that was an inference this probe cannot support.
+- **The check from slice 6 on.** The engineer's `lsof -nP -iTCP:4300 -sTCP:LISTEN` and `:3000` on the Mac is the evidence that no host server runs. The session's part is an HTTP request to each port through `host.docker.internal`, with its own servers stopped, expecting no answer. With bash's `/dev/tcp` (curl is declined here), a `GET /` gets no status line: 16:18Z and 18:39Z on 2026-12-16.
+
 ## Build comparisons and the shell (slice 2a)
 
 - **Builds are compared on one filesystem.** A production build of one commit in the Mac-mounted tree and one on the container's own filesystem (the scratchpad) differ in `3rdpartylicenses.txt` alone: the second lacks the license text of `retry`, `p-retry`, `is-network-error` and `qrcode`, 49 lines. Every hashed file is the same. *Inference:* those packages' license files have lower-case names, which the Mac's case-insensitive mount finds and the container's filesystem does not. So D15 item 5's comparison is made between two exports on the container's filesystem, each with its own `npm ci` (design D15 item 5, v12). Three builds of one commit made there were identical file for file.
 - **`find` is a shell function in Claude Code's Bash tool.** `type find` prints `find is a function`, and K3's unhashed-file check run through it lists every file in `dist/`, `-regextype posix-basic` included. `command find` gives the nine files. This is a second cause beside GNU find's default regex syntax (design K3, v8).
+- **K3's portable form (slice 5).** `find dist -maxdepth 1 -type f | LC_ALL=C grep -v -E '[-.][A-Z0-9]{8}\.(js|css)$'` lists the unhashed files, and `find dist -maxdepth 1 -type f -name 'chunk-*.js' | LC_ALL=C grep -c -E '/chunk-[A-Z0-9]{8}\.js$'` counts the chunks in the pattern. Neither needs `-regextype`, which BSD find rejects. At `02d722d4`, run as a script: the recorded form lists 180 and counts 0; the `-regextype posix-basic` form lists 8 and counts 168; the portable form lists the same 8 and counts 168 (design K3 v21).
+- **Tree copies use anchored excludes (slice 5).** `rsync --exclude dist` matches at every depth: slice 5's first real-tree copy lost every `node_modules/*/dist`, so its checks died on "Cannot find module …ajv/dist/ajv.js" and 29 evidence files were void. Write `--exclude /dist --exclude /.angular --exclude /node_modules`. Before a copy's first run, compare it with `git ls-files`: `cmp` each tracked file, and count `node_modules` files in both trees when it is kept.
 
 ## The baseline window (slice 0)
 
