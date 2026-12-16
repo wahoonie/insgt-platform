@@ -527,5 +527,23 @@ Starts at the first production hour the handler is live, and only once post-depl
   - 8 — Honeybadger, unresolved and unignored, newest first → "No Results". Neither of the two `TypeError`s recorded under *Slice 2b's deploy* is open there. Read once, soon after the deploy; it is not the soak.
   - 9 — `document.querySelectorAll('link[rel=modulepreload]').length` → `0`. Passed.
 - **Soaks before this deploy:** slice 2's and slice 2b's passed, as the engineer recorded on 2026-12-15 (*Slice 2's deploy*, *Slice 2b's deploy*).
-- **Soak (design D15 item 3): open.** One full working day of staff use on 9.74.0, with no error class outside the baseline window.
-- **Production's commit for K7's `--from` is now `c9695e67`**, an Angular 22.3.2 build.
+- **Soak (design D15 item 3): passed, as the engineer recorded on 2026-12-16.** 9.74.0 was live from 2026-12-15 15:06 UTC until slice 4's release at 2026-12-16 13:52:42 UTC (10:06 EST Tuesday to 08:52 EST Wednesday). With slice 4's deploy the engineer reported no Honeybadger error for insgt-ops in the past 24 hours, which covers that whole window.
+- **Production's commit for K7's `--from` is now `c9695e67`**, an Angular 22.3.2 build. *Since slice 4's deploy:* `9b0e1474` (*Slice 4's deploy*).
+
+## Slice 4's deploy
+
+- **Deploy:** `release=1797429162` — 2026-12-16 13:52:42 UTC by its stamp (08:52:42 EST, a Wednesday) — `sha=9b0e1474` on `main`, as the deploy printed it; tag `v9.75.0`. `Release 9.75.0` changes only the `version` in `package.json` and `package-lock.json`. The deploy's invalidation is `IDJMX0FZX5B18YAW93KJX9G5OO`. On the Mac after the deploy, `ls dist | grep '^polyfills-'` → `polyfills-JM43HSLT.js`, the name the container's `build:prod` gave at `1641796b`.
+  - Merged since 9.74.0: `8782d200` — `chore/dependency-upgrade-slice-4` at `1641796b`, the reviewed HEAD. The merge's tree equals `1641796b`'s, and nothing else is in the release.
+  - The rollback target is `1797347172` (9.74.0, slice 3).
+- **Post-deploy checks (slice 4 plan, *Post-deploy verification*), as the engineer reported them on 2026-12-16, in a production tab unless stated:**
+  - 1 — `document.querySelector('[ng-version]').getAttribute('ng-version')` → `'22.3.2'`. Passed.
+  - 2 — (a) `typeof Promise.try` → `'function'`. (b) `performance.getEntriesByType('resource').filter(e => /polyfills-/.test(e.name)).map(e => e.name)` → `['https://ops.insightphotos.net/polyfills-JM43HSLT.js']`, the name `ls dist` showed on the Mac. Passed: the tab runs zone.js 0.16.
+  - 3 — `JSON.parse(localStorage.getItem('insgt-ops.app-update.log')).at(-1)` → `outcome: 'reloading'`, `trigger: 'navigation'`, `fromHash: '7c83d2720185a5e86fd9ab07838dab524638b16d'` (9.74.0's, the `toHash` of slice 3's check 2), `toHash: '12ed0f3e128506697ae0ec063c90bdf5bf349fbe'`, `at: 1797429334226` (13:55:34 UTC, 172 s after the release stamp), `reason: null`. Passed.
+  - 4 — `curl -sI https://ops.insightphotos.net/ngsw.json | grep -i cache-control` from the Mac → `cache-control: no-cache`. Passed.
+  - 5 — the trend chart on an account with completed orders (the account was not named): six lines with the legend below the plot, all six labels, and eleven monthly labels from 2026-01-01 to 2026-12-01, with no 2026-07-01. Passed in part: the tooltip and an account with no orders were not reported.
+  - 6 — the K6 surfaces, with the upload and the Places suggestions exercised on purpose: not reported.
+  - 7 — Honeybadger: the engineer reported no error for insgt-ops in the 24 hours before the deploy report, which came minutes after the deploy. That covers slice 3's window, not slice 4's; it is not the soak.
+  - During check 2 a typo in DevTools, `erformance`, raised `Uncaught ReferenceError: erformance is not defined` at `VM326:1` in the console. Whether an error from code typed in the console reaches the reporter's `error` listener was not checked (slice 0's deploy check threw from a `setTimeout`, *The baseline window*). If Honeybadger shows that fault, it is the typo, not the app.
+- **K6 smoke (A11), on the dev build before the deploy:** not recorded.
+- **Soak (design D15 item 3): open.** One full working day of staff use on 9.75.0, with no error class outside the baseline window. The deploy came before the working day started, so the soak can be decided at the end of 2026-12-16. The watch items to exercise on purpose (D15 item 4) are the trend chart, an upload and the Places suggestions.
+- **Production's commit for K7's `--from` is now `9b0e1474`**, a zone.js 0.16.3 build.
