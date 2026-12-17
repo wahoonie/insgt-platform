@@ -108,7 +108,7 @@ Each is a gap S0-A §D leaves open.
 | D8 | Test isolation | Specs run in the real tree, as every earlier slice has, and isolate themselves: each new spec file blocks the network per example with WebMock, replaces the three `TWILIO_*` values with synthetic ones, and drives the real `Auth` through WebMock stubs of `verify.twilio.com`. An unstubbed call fails the example instead of reaching Twilio. Accepted at the gate on two conditions that make it fail closed. **(a)** Every Twilio stub also matches the synthetic credentials: the synthetic service SID in the path and `basic_auth` of the synthetic account SID and token. A request built from the real `.env` values matches no stub and fails. One example proves it with a second synthetic credential, never the real one. **(b)** The `:offline` hook allows no hosts, localhost included, and afterwards restores the three WebMock settings it found (`allow_net_connect`, `allow_localhost`, `allow`), so no existing example changes behavior. This is **not** S0-A §G items 1–3 (disposable checkout without `.env`, egress denied at the container): §G is amended in the v2 write-back, not met, and the handoff report says so. The before-handoff suite stays whole, S3 examples included. | Mocking `Auth` whole, as `sessions_verify_spec.rb` does: the sinks are inside `Auth`. |
 | D9 | Real Twilio objects in specs | The real `Twilio::REST::Client` answers from stubbed HTTP, so `VerificationInstance#inspect` and `RestError#message` are the gem's own and carry the sentinels the way production would. | Doubles for `check` and the error: a double's `inspect` proves nothing about the gem's. |
 | D10 | Log capture | Two captures (S0-A §D.9). **Request capture:** a second logger on a `StringIO`, level INFO, attached with `Rails.logger.broadcast_to` and removed in `ensure`. INFO is production's level (`config/environments/production.rb:61`), and it keeps SQL binds out by level, not by filtering matches. **Helper capture:** around a direct call to `Auth` or `Notifier`, the same sink at DEBUG plus `$stdout` and `$stderr` redirected to `StringIO`, so a dump moved to `debug`, `puts` or `warn` is still caught. | Replacing `Rails.logger`: Lograge and `ActionController::Base.logger` hold the object captured at boot. |
-| D11 | Shared spec code | One new file, `spec/support/diagnostic_capture.rb`: the capture helpers and the `:offline` hook of D8(b). It is not in S0-A §F's manifest. It belongs to this patch alone, which is what §F's closing note asks for. | Copying the helper into five files. |
+| D11 | Shared spec code | Two new files. `spec/support/diagnostic_capture.rb`: the capture helpers and the `:offline` hook of D8(b). `spec/support/twilio_verify_stubs.rb` (added during U2, plan change of 2026-12-17): the synthetic Twilio credentials and the fail-closed stubs of D8(a), which `auth_logging_spec.rb` and `sessions_logging_spec.rb` both need. Neither is in S0-A §F's manifest. Both belong to this patch alone, which is what §F's closing note asks for. | Copying the helpers into five files; keeping the stubs in `diagnostic_capture.rb`, which would mix capture with provider stubs. |
 | D12 | Contract spec | None added. The five spec files are the regression contract; S0-A §D.9 rules out a source grep as proof. | — |
 | D13 | Behavior examples are measured on the base | For signup and verification, the status and body assertions are written and run green on `2fcf30ec` before the production change; only the sentinel assertions are red there. That is what "unchanged" means here. | Reasoning the statuses from the code alone: two of them are not obvious (see Unverified 2). |
 
@@ -143,6 +143,7 @@ Twilio stubs (D9): `POST https://verify.twilio.com/v2/Services/<sid>/Verificatio
 | File | Covers |
 |---|---|
 | `spec/support/diagnostic_capture.rb` | `capture_info_log { … }` and `capture_all_output { … }` → String (D10); `:offline` around hook |
+| `spec/support/twilio_verify_stubs.rb` | `use_synthetic_twilio_credentials` and the `stub_verification_*` / `stub_factor_request_error` stubs, each matching the synthetic service SID, `basic_auth` and body (D8a) |
 | `spec/requests/accounts_auth_logging_spec.rb` | B1–B8 |
 | `spec/lib/auth_logging_spec.rb` | B9–B15, B19–B21, B26, the notice half of B25 |
 | `spec/requests/sessions_logging_spec.rb` | B9, B10, B12, B13, B16–B18 through the routes |
@@ -218,7 +219,7 @@ Expected values are reasoned from S0-A §D.5 and the source at `2fcf30ec`. "Capt
 | A2 | Provider calls are stubbed and the network is blocked, failing closed | spec — in `auth_logging_spec.rb`: an unstubbed request raises `WebMock::NetConnectNotAllowedError`; a send made with a second synthetic credential matches no stub and raises; after an `:offline` example the three WebMock settings are what they were before it |
 | A3 | Signup, attribution and verification outcomes unchanged | spec — the status and persistence assertions of B1–B19, green on the base first (D13); the unknown-phone and missing-field responses stay with the existing `sessions_verify_spec.rb`, run unchanged |
 | A4 | A safe outcome and request correlation remain | spec — the outcome lines (B9–B12, B21) and the tag on the line (B26) |
-| A5 | No dependency, credential, schema or infrastructure change | check — `git diff --name-only <base>..HEAD` prints exactly the eleven paths of §7. Rule: a manifest is a diff, not a behavior. |
+| A5 | No dependency, credential, schema or infrastructure change | check — `git diff --name-only <base>..HEAD` prints exactly the twelve paths of §7. Rule: a manifest is a diff, not a behavior. |
 | A6 | Existing specs unchanged and green | check — full `bundle exec rspec`, exit 0; `git diff --name-status <base>..HEAD -- spec` shows only `A` lines. Rule: the skill's before-handoff check. |
 | B1–B30 | as §4 | spec — the file §4 assigns each |
 
@@ -229,7 +230,7 @@ Expected values are reasoned from S0-A §D.5 and the source at `2fcf30ec`. "Capt
 In insgt-api, on `fix/s0-a-2-auth-logging`, one unit each, messages per `git-commit-messages`, no trailer:
 
 1. `fix: stop logging signup parameters` — U1, `accounts_auth_logging_spec.rb`, `spec/support/diagnostic_capture.rb`
-2. `fix: log fixed outcomes for verification sends` — U2, `auth_logging_spec.rb` (B9–B12, B15, B21)
+2. `fix: log fixed outcomes for verification sends` — U2, `auth_logging_spec.rb` (B9–B12, B15, B21), `spec/support/twilio_verify_stubs.rb`
 3. `fix: raise a sanitized error when a verification call fails` — U3, the rest of `auth_logging_spec.rb`, `sessions_logging_spec.rb`
 4. `fix: keep the rescued exception out of the reset-mail failure` — U4, `notifier_auth_logging_spec.rb`
 5. `fix: filter username and scheduler parameters` — U5, `auth_parameter_filtering_spec.rb`
@@ -239,7 +240,7 @@ In insgt-platform, on `docs/s0-a-2-auth-logging`, cut from `main` in a separate 
 
 ## 7. Files
 
-Eleven paths in insgt-api: `app/controllers/accounts_controller.rb`, `lib/auth.rb`, `app/mailers/notifier.rb`, `config/initializers/filter_parameter_logging.rb`, and seven new files under `spec/` (§4). S0-A §F lists nine; the others are D11 and U6's spec.
+Twelve paths in insgt-api: `app/controllers/accounts_controller.rb`, `lib/auth.rb`, `app/mailers/notifier.rb`, `config/initializers/filter_parameter_logging.rb`, and eight new files under `spec/` (§4). S0-A §F lists nine; the others are D11's two support files and U6's spec.
 
 ## 8. Checks
 
@@ -325,14 +326,14 @@ None is open. Dan's answers, in the order the questions were asked:
 
 ## 13. Unverified
 
-1. That `Rails.logger` is a `BroadcastLogger` in test, that the Lograge and `DebugExceptions` lines reach a logger added with `broadcast_to`, and that `tagged` reaches it (D10, B18, B26). Read from Rails 8.1's source, not run. The first red runs show it.
+1. That `Rails.logger` is a `BroadcastLogger` in test, that the Lograge and `DebugExceptions` lines reach a logger added with `broadcast_to`, and that `tagged` reaches it (D10, B18, B26). ~~Read from Rails 8.1's source, not run.~~ Run in U1–U3: the broadcast sink receives the Lograge line, the `DebugExceptions` FATAL block and the tag.
 2. ~~B7's status and row counts.~~ Measured on the base before U1: 200, `Account.count` +1, `User.count` +0, as §1.6 reasoned.
-6. That a request spec can turn exception rendering on for one request through its `env:` (B13, B18). If not, the example sets and restores `Rails.application.env_config`.
-3. The WebMock URL patterns and the JSON a `VerificationInstance` needs. Read from the gem's `@uri` lines, not exercised.
-4. The `rails_best_practices` baseline at `2fcf30ec`. Last measured at an older base (326).
-5. Nothing in this plan was run. No spec, no Rails boot.
-7. That WebMock's `basic_auth` matcher sees the credentials the Twilio client sends, and that the three WebMock settings can be read and restored through `WebMock::Config.instance` (D8). Read from the gems, not run.
-8. That `send_notification_email` and `send_invoice_email` can be driven in a mailer spec with `Rails.env` stubbed and `mail` stubbed to raise (B27, B29).
+6. That a request spec can turn exception rendering on for one request through its `env:` (B13, B18). If not, the example sets and restores `Rails.application.env_config`. **Resolved the second way:** `Rails::Engine#build_request` merges `env_config` over the request's env, so `sessions_logging_spec.rb` sets `action_dispatch.show_exceptions = :all` and `show_detailed_exceptions = false` on `Rails.application.env_config` and restores both in `ensure`. A detail, not a change to D10.
+3. The WebMock URL patterns and the JSON a `VerificationInstance` needs. ~~Read from the gem's `@uri` lines, not exercised.~~ Exercised in U2 and U3. One correction: Auth strips the trailing `x` that `international_formatted` adds, so `To` is `+12025550147`.
+4. ~~The `rails_best_practices` baseline at `2fcf30ec`.~~ Measured on a `git archive` of `2fcf30ec`: 343 warnings. Branch head: 342; the one removed is `accounts_controller.rb` "move model logic into model (marketing_source use_count > 4)", none added.
+5. ~~Nothing in this plan was run.~~ True at the plan gate; every unit has since been run red, green and broken.
+7. That WebMock's `basic_auth` matcher sees the credentials the Twilio client sends, and that the three WebMock settings can be read and restored through `WebMock::Config.instance` (D8). ~~Read from the gems, not run.~~ Both hold (U2). `WebMock.net_connect_allowed?` returns nil, not false, when nothing is allowed, so the hook's example asserts falsey.
+8. That `send_notification_email` and `send_invoice_email` can be driven in a mailer spec with `Rails.env` stubbed and `mail` stubbed to raise (B27, B29). ~~Unrun.~~ They can (U6). B30's order needs a property and a `scheduled_at`, which the invoice templates read.
 
 ## 14. Plan review
 
