@@ -72,7 +72,7 @@ Codex review: run completed, exit 0, "No actionable findings". Findings disagree
 
 ## Unverified
 
-- The Mac's `npm ci` against the new lock, and `npm run test:e2e:open` on Electron (A12, after the handoff report).
+- *Done after the review:* the Mac's `npm ci` against the new lock, and `npm run test:e2e:open` (A12, by the engineer on 2026-12-17, after the handoff report). Cypress 16.5.1 opened and `sign-in-email.cy.ts` passed in Chrome 159, not Electron, because Electron is deprecated (`dependency-upgrade.md` §1.3).
 
 ## Evidence
 
