@@ -218,6 +218,52 @@ Angular 22.3.2 with zone.js 0.16.3 and ng2-charts 11.0.0, built by `@angular/bui
 
 **The chart spec reads the chart through Angular's dev-mode global.** `chartOn` (`:368`) takes the `BaseChartDirective` from `window.ng.getDirectives(canvas)` and its `chart`; B5 sets the component's `state` signal through `window.ng.getComponent` and runs `window.ng.applyChanges`. Both exist only in a development build, which the dev server is; in a production build `window.ng` is undefined and every chart case fails.
 
+## Baselines slice 7 reproduces (slice 6, insgt-ops `3512ad2e`, 2026-12-17)
+
+Cypress 16.5.1 on Electron 150, Vitest 5.1.2, jsdom 31.0.1, `@types/node` 22.20.7, dotenv 18.0.10 and knip 6.55.0, on Angular 22.3.2, TypeScript 6.0.3 and ESLint 10.16.0. Node v22.24.0, npm 10.9.9. Real-tree builds ran as `CI=true npm run build:prod`. Every check ran at `3512ad2e`, whose build equals production's `9b0e1474` (D15 item 5: two `git archive` exports, 181 files each, both diffs empty).
+
+| Check | Command | Recorded |
+| :-- | :-- | :-- |
+| Lint | `npx ng lint --format json`, counted by extension | exit 0, **0 findings**, **951 `.ts`, 242 `.html`**; `npm run lint` exit 0 |
+| Unit | `npm run test` | 49 files, **698 tests**, exit 0; the names identical to `219e0038`'s |
+| Type check | `npx tsc -p src/tsconfig.app.json --noEmit`; the same for `cypress/tsconfig.json`; the root `tsconfig.json`, which no script runs | 0 and 0; the root program exit 2 with **24 errors**, 0 in `cypress.config.ts`, `cypress.rehearsal.config.ts` and `vitest.config.mts` (42 at `219e0038`; the 18 that left were in `node_modules`, from types `@types/node` 12 lacked) |
+| Production build | `CI=true npm run build:prod` | exit 0; **initial total 2.80 MB raw**, 604.16 kB transfer; **10 warnings** |
+| Cypress | `xvfb-run -a npm run test:e2e` against `bin/dev api ops`, restarted after every `npm ci` | exit 0, **70 specs, 512 tests**, all passing, 13 min 0 s, on `Electron 150 (headless) (deprecated)`; `floorplan-list.cy.ts` 5 of 5 (K1 v17) |
+| Cypress log | the same run's output | **three expected lines, once each per run**: `Warning: The visibilityStrategy: 'legacy' option is deprecated. The legacy visibility algorithm will be removed in a future version of Cypress.` (with `Remove the visibilityStrategy option from your configuration to use the modern algorithm.`); `Warning: The Electron browser is deprecated as a test browser and will be removed in a future version of Cypress.`; dotenv 18's `◇ injected env (0) from .env`, on standard error, `.env` or not. The dotenv line holds a count and a file name, never a value |
+| K7 | `node scripts/rehearse-update.mjs --from 9b0e1474`, then `error-report` | 3 passing; both builds 168 chunks, all in pattern; `error-report` 8 of 8. The rehearsal's Cypress prints the `'legacy'` warning as well (`cypress.rehearsal.config.ts:99`) |
+| K2 | `npm ls --all`; a non-forced reinstall with `--before=2026-12-09T15:00:00Z`; `npm ci` on a copy, then `npx cypress verify` | all exit 0; the reinstall prints "up to date" and leaves the lock (`47a54dab…`) byte-identical |
+| K3 | design K3's v21 commands | as at `219e0038`: one inline `<script>`, no inline handler, **168 chunks, all `chunk-[A-Z0-9]{8}.js`** |
+| K4 | `npm install --before=…` on a copy with no lock and no `node_modules` | exit 0, 722 packages, `npm ls --all` exit 0, one `@types/node` 22.20.7. There is no `overrides` block to remove |
+| K8 | the dated list against `219e0038`'s lock | 91 entries added or changed (16 added, 75 changed), none after the cutoff `2026-12-09T15:00:00Z`, the youngest `knip` 6.55.0 (2026-12-09T14:42Z); 47 removed; one with an install script, `cypress`, as at the base |
+| Lock sources | every `packages` entry but the root | 1011 of 1017 under `https://registry.npmjs.org/` with `sha512-` integrity; the 6 others are the Font Awesome Pro packages from `https://npm.fontawesome.com/`, as at `219e0038` |
+| knip | `npm run knip` | exit 1, `sha256` `1e9f69fd…`: Unused files 18, Unused exports 84, Unused exported types 5, Unused exported enum members 109, Configuration hints 5. Slice 6's plan G8 attributes every difference from `cce40c26…` to a knip version |
+| npm audit | `npm audit`; `npm audit --omit=dev`; read only | **12 (6 moderate, 6 high, 0 critical)**; `--omit=dev` 6 (2 moderate, 4 high): `js-cookie`, `lodash`, `lodash-es`, `moment`, `nanoid`, `uuid`, as at `219e0038` |
+| B3 | `tools/b3-scan.mjs` with `B3_TRACKED_REPO` over the slice's logs and evidence, with a planted value | 0 for each of the five users the specs read; `schedulerUser` and `processorUser` reported as values `cypress.config.ts` already tracks, not counted; the plant 1 |
+
+**How a spec reads a credential.** `Cypress.env()` throws in Cypress 16. A spec or command reads a test user with `cy.env`, a command, and puts every step that needs the value inside its `.then`; Cypress queues what follows behind that callback:
+
+```ts
+cy.env<{ adminUser: Cypress.TestUserCredential }>(['adminUser']).then(({ adminUser }) => {
+  signIn(adminUser.email, adminUser.password)
+})
+```
+
+`Cypress.TestUserCredential` is declared in `cypress/support/commands.ts:49–53`. A credential never goes through `Cypress.expose()`, which is synchronous, visible to browser code and documented as not for sensitive data. `cypress.env.json` and the `ACCOUNT_PASSWORD` overlay still reach `cy.env`, by the same four routes and with the same precedence as under 15.19.0 (slice 6 plan G2, B1).
+
+## What slice 6 changed in insgt-ops (lines at `3512ad2e`)
+
+| Where | What | Commit |
+| :-- | :-- | :-- |
+| `cypress/support/commands.ts:49–53, 94, 100, 106, 112, 124`; `cypress/e2e/sign-in-email.cy.ts:41`, `sales-person.cy.ts:13`, `marketing-sources/marketing-sources-list.cy.ts:9` | the 16 `Cypress.env()` reads become `cy.env` with the steps that use them inside its `.then`; `TestUserCredential` added to the global `Cypress` namespace | `b46bfad6` |
+| `package.json:94`; `package-lock.json`; `cypress.config.ts:58–59`, `cypress.rehearsal.config.ts:98–99` | `"cypress": "^16.5.1"` (was `^15.19.0`); `visibilityStrategy: "legacy"` under a one-line comment in both configs; `chrome-remote-interface` 0.33.3 joins with its own `ws` 7.5.14 | `7656fadd` |
+| `package.json:91`; `package-lock.json`; `CLAUDE.md:59–61`; `vitest.config.mts:15–17` | `"@types/node": "^22.20.7"` (was `^12.11.1`), the `overrides` block deleted; Trap 8 rewritten; the `import.meta.url` comment corrected | `967d19d9` |
+| `package.json:97, 101`; `package-lock.json`; `CLAUDE.md:63` | `"jsdom": "^31.0.1"` (was `^27.1.0`), `"vitest": "^5.1.2"` (was `^4.0.8`); the hoisted `ws` 8.19.0 leaves with jsdom 27 | `982db859` |
+| `package.json:95`; `package-lock.json` | `"dotenv": "^18.0.10"` (was `^16.4.5`) | `92056404` |
+| `package.json:98`; `package-lock.json` | `"knip": "^6.55.0"` (was `^6.32.2`); `oxc-parser` 0.161.0 and `oxc-resolver` 11.25.0 | `299889e7` |
+| `package-lock.json` | `cross-spawn` 7.0.6 → 7.1.2 and `tmp` 0.2.5 → 0.2.7, inside their ranges; `package.json` unchanged | `3512ad2e` |
+
+`knip.jsonc`, `scripts/`, `cypress/rehearsal/` and every file under `src` are unchanged.
+
 ## Baselines slice 6 reproduces (slice 5, insgt-ops `02d722d4`, 2026-12-16)
 
 ESLint 10.16.0 and `@typescript-eslint/parser` 8.75.0 on Angular 22.3.2, angular-eslint 22.8.0 and TypeScript 6.0.3. Node v22.24.0, npm 10.9.9. Real-tree builds ran as `CI=true npm run build:prod`. Every check ran at `02d722d4`, whose build equals production's `9b0e1474` (D15 item 5).
@@ -452,6 +498,15 @@ Each was broken on purpose and went red: the week view's `[events]` binding, `ng
 - **ESLint 10.17.0 would split `eslint-scope`.** It asks `^9.1.3`, and `@angular-eslint/template-parser` 22.8.0 pins 9.1.2 exactly. A lock refresh past slice 5's `--before` cutoff puts two copies in the tree (design D9 v21).
 - **The real tree's `node_modules` holds Linux bindings.** Slice 5 ran `npm ci` in the container on 2026-12-16, after the Mac's install for slice 4's deploy. The Mac runs `npm ci` before its next build, as D19's host block does before a deploy.
 - **The August versions are kept out by the registry and the lock, not by the ranges.** `file-entry-cache` 11.1.5 asks `flat-cache ^6.1.23`, `flat-cache` 6.1.23 asks `cacheable ^2.5.0`, and `cacheable` 2.5.0 asks `@cacheable/memory ^2.2.0` and `@cacheable/utils ^2.5.0`. Each range admits that package's compromised release (6.1.24, 2.5.1, 2.2.1, 2.5.1) if the registry listed it again. Any lock change in this subtree repeats slice 5's cache-family check (design §6.9).
+
+## Found, not fixed (slice 6)
+
+- **npm 10 cannot install Vitest 4 without a lock.** Read from the registry under the cutoff `2026-12-09T15:00:00Z`: `vitest` 4.1.12 depends on `vite ^6.0.0 || ^7.0.0 || ^8.0.0` and peers on it; `vite` 8.4.2 lists `@vitejs/devtools ^0.7.1 || ^0.8.0 || ^0.9.0` as an optional peer; `@vitejs/devtools` 0.9.1 lists `@vitejs/devtools-vitest ^0.9.1` as an optional peer (its one `@vitejs` dependency is `@vitejs/devtools-kit`); and `@vitejs/devtools-vitest` 0.9.1 peers back on `vitest *`, optional. npm 10's peer-set loader fails on that loop with `Cannot read properties of null (reading 'edgesOut')` at `@npmcli/arborist` `build-ideal-tree.js:1289`, `#loadPeerSet`, after fetching the `@vitejs/devtools-*` manifests, `vitest@*` and `vitest@4.1.12`. `vitest@^4.1.10` alone in an empty project reproduces it under npm 10.9.9 and under 10.9.11, the newest 10.x (2026-12-17, with `--before`). npm 11.21.3 does not crash: an export of commit 3 (`967d19d9`) with no lock and no `node_modules` installs with exit 0 and no `ERESOLVE`, and `npm ls --all` exits 0. An install from a lock is unaffected: commit 3's lock holds `vite` 8.3.8, whose optional range stops at `^0.8.0`, and no `@vitejs/devtools` entry. So until commit 4, which moves to Vitest 5, no tree on slice 6's branch or on `main` installs without its lock under npm 10. `main` (`219e0038`, `vitest ^4.0.8`) and commit 3 were run and crash; commits 1 and 2 carry the same specifier and were not run. `insgt-ops/CLAUDE.md` Trap 8 says a resolve from scratch passes with no override entry; that holds from commit 4.
+- **No spec checks the page after `setPerPage`.** `src/app/features/users/data-access/state/user-directory.reducer.ts:86` resets `page` to 1. With it changed to 2, `user-directory.reducer.spec.ts` passes 24 of 24 and the suite 698 of 698, at HEAD under Vitest 5.1.2 and at `219e0038` under Vitest 4.1.10. So the gap predates slice 6. Slice 6's reducer break moved to `setFilter`'s inner spread, which goes red. A spec for the reset is a change under `src`, outside slice 6's scope.
+- **knip 6.55.0's four configuration hints.** The `ignoreDependencies` entries for `animate.css`, `jquery`, `js-cookie` and `blueimp-load-image` in `knip.jsonc` are no longer needed: from 6.45.0 knip credits the packages `angular.json`'s `styles` and `scripts` name (inference; slice 6 plan G8). Removing them is the engineer's call.
+- **Three custom commands have no caller.** `login` (`cypress/support/commands.ts:92`), `loginAsPhotographer` (`:111`) and `closeNavigationMenu` (`:162`): `git grep -l -F <name> -- cypress/e2e` is empty for each (slice 6 plan F9). Slice 6 moved the first two to `cy.env` with the rest.
+- **`ws` 7.5.14 has two possible placements.** Step by step, as slice 6 installed, it nests under `chrome-remote-interface` (`node_modules/chrome-remote-interface/node_modules/ws`), because jsdom 27's `ws` 8.19.0 still held the top level when Cypress 16 came in. One command naming all five installs hoists it to `node_modules/ws`. Whether the two behave the same was not tested; the step-by-step lock is the one in the tree.
+- **npm installs musl bindings on glibc from a lock.** The lock holds no `libc` field, so `npm ci` installs `@oxc-parser/binding-linux-arm64-musl` 0.161.0 and `@oxc-resolver/binding-linux-arm64-musl` 11.25.0 beside the `-gnu` ones, while the install that resolved them from the registry skipped both. Nothing loads them on glibc. The base did the same at the older versions.
 
 ## The host port check (slice 5)
 
