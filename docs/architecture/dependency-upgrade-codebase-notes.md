@@ -662,3 +662,11 @@ Starts at the first production hour the handler is live, and only once post-depl
 - **Production is unchanged:** release `1797429162`, `9b0e1474`, 9.75.0. K7's `--from` commit stays `9b0e1474`, and the rollback target stays `1797347172`.
 - **Slice 4's soak at slice 5's merge: open, as last recorded** (*Slice 4's deploy*). No result has been recorded since. The session cannot read Honeybadger.
 - **The Mac's `node_modules`:** slice 5's `npm ci` ran in the container, so the Mac runs `npm ci` before its next insgt-ops build (*Found, not fixed (slice 5)*).
+
+## Slice 6's deploy
+
+- **None.** Slice 6's build is identical to production's (design D15 item 5, §6.10): it is merged with no version bump, not deployed and not soaked, and it does not hold the next slice's deploy. Its commits reach production with slice 5's, in the next slice that deploys.
+- **Merged on 2026-12-17:** insgt-ops `002db889` (20:18:58 UTC), which merges `3512ad2e` into `219e0038` with no version bump, and platform `5169617`. The merge's tree equals `3512ad2e`'s (`git rev-parse 002db889^{tree} 3512ad2e^{tree}` prints `55eb49c0…` twice), and `origin/main` is at `002db889`. The next slice branches from `002db889`.
+- **Production is unchanged:** release `1797429162`, `9b0e1474`, 9.75.0. K7's `--from` commit stays `9b0e1474`, and the rollback target stays `1797347172`.
+- **Slice 4's soak at slice 6's merge: open, as last recorded** (*Slice 4's deploy*). No result has been recorded since. The session cannot read Honeybadger.
+- **The real tree's `node_modules`:** the last install is a container `npm ci` at 2026-12-17 13:54:29 UTC (npm 10.9.9, exit 0, in `~/.npm/_logs`). It holds Linux bindings and no `darwin` package, so the Mac runs `npm ci` before its next insgt-ops build or Cypress run.
