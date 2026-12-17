@@ -162,7 +162,7 @@ Expected values are reasoned from S0-A §D.5 and the source at `2fcf30ec`. "Capt
 | B4 | Email already held by a living user | 422 `errors`; no account created; no sentinel |
 | B5 | Primary mobile already held | 422; no account; no sentinel |
 | B6 | Phone Phoner rejects | 422; no account; no sentinel |
-| B7 | Confirmation differs from password | A characterization of the base: reasoned from §1.6 to be 200 with an account row and no user row. Measured on the base before U1 (Unverified 2). This slice neither fixes nor depends on it. Neither sentinel in the capture. |
+| B7 | Confirmation differs from password | A characterization of the base: 200, one account row added, no user row added. Measured on the base, `2fcf30ec`, before U1. This slice neither fixes nor depends on it. Neither sentinel in the capture. |
 | B8 | No `account` envelope | 400 (`ParameterMissing`, rescuable under `show_exceptions = :rescuable`, `config/environments/test.rb:33`); no sentinel. Green on the base too: `require(:account)` at `:153` fails before the converter runs. A compatibility case, not a regression case. |
 | B9 | Send, Twilio answers `pending`; once with `sms`, once with `call` | `true` / 200; the stub saw that `Channel` and the stored phone as `To`; capture has `auth.request_verify outcome=accepted` exactly once; no phone, no metadata sentinel |
 | B10 | Send, Twilio answers `canceled` | `false` / 400 `Not able to send a code.`; `outcome=canceled` |
@@ -326,7 +326,7 @@ None is open. Dan's answers, in the order the questions were asked:
 ## 13. Unverified
 
 1. That `Rails.logger` is a `BroadcastLogger` in test, that the Lograge and `DebugExceptions` lines reach a logger added with `broadcast_to`, and that `tagged` reaches it (D10, B18, B26). Read from Rails 8.1's source, not run. The first red runs show it.
-2. B7's status, body and row counts. Reasoned in §1.6, not run; that `user.save(current_user)` returns false and does not raise rests on reading `create_first_users` alone. Measured on the base before U1 and written into this plan in its own commit.
+2. ~~B7's status and row counts.~~ Measured on the base before U1: 200, `Account.count` +1, `User.count` +0, as §1.6 reasoned.
 6. That a request spec can turn exception rendering on for one request through its `env:` (B13, B18). If not, the example sets and restores `Rails.application.env_config`.
 3. The WebMock URL patterns and the JSON a `VerificationInstance` needs. Read from the gem's `@uri` lines, not exercised.
 4. The `rails_best_practices` baseline at `2fcf30ec`. Last measured at an older base (326).
