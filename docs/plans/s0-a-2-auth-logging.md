@@ -41,12 +41,15 @@ Paths below are relative to `apps/insgt-api` unless prefixed. `gems:` is `/home/
 | 11 | `config/initializers/filter_parameter_logging.rb:4–8` | Substring filters. Neither `username` nor `scheduler` matches any of them. | Yes |
 | 12 | `app/mailers/notifier.rb:72` | `send_notification_email` (`:57–73`): the same `rescue Exception => e`, two retries with `sleep 2`, then `raise "Notifier.send_notification_email error (attempts: …): #{e.inspect}"` | Yes |
 | 13 | `app/mailers/notifier.rb:90` | `send_invoice_email` (`:75–91`): the same shape, message `Notifier.send_invoice_email error (attempts: …): #{e.inspect}` | Yes |
+| 14 | `app/models/notification.rb:229–231`, into `order_logs.notes` | `Notification#send_to_email` rescues the raise of row 12 or 13 and writes `"Failed to send notification[…] to #{email.inspect}: for order[…] -> #{$ERROR_INFO}"` with `order.log_event`. The inspected exception is persisted, truncated at 2053 characters (`app/models/order_log.rb:129`). Added at the verification gate, 2026-12-17: the plan had named this write under row 13 and not listed it as a sink. | Yes |
 
 **Rows 12 and 13 (U6), surveyed after the gate.**
 
 - Callers: `send_notification_email` from `app/models/notification.rb:225` and `app/models/order.rb:1114`; `send_invoice_email` from `notification.rb:223`. All three call `deliver_now`.
 - The rescue wraps the mailer action only, so what `e` can be is whatever `set_header`, `Order.find` or `mail` raises while the message is built: a template error, or the Mail gem refusing an address or a subject, whose message quotes the value it refused. A delivery failure happens after the action and never reaches this rescue.
-- Where the raised message goes: both callers in `notification.rb` rescue it and write `$ERROR_INFO` into the order's event log (`:229–231`), which staff read in ops. So the inspected exception is persisted there today. After U6 the log entry ends at the attempt count.
+- Where the raised message goes: both callers in `notification.rb` rescue it and write `$ERROR_INFO` into the order's event log (`:229–231`), which staff read in ops. So the inspected exception is persisted there today (row 14). After U6 the log entry ends with the attempt count and the exception's class name (D2).
+- **Who can read row 14.** `order_logs.notes` leaves the API through one helper, `set_order_log!` (`app/helpers/order_logs_helper.rb:3`), called only by `app/views/order_logs/index.json.jbuilder:5` and `show.json.jbuilder:2`. `OrderLogsController` allows `system_admin` and `system_scheduler` and nobody else (`app/controllers/order_logs_controller.rb:3`). `git grep -n -E "set_order_log!|\.notes" -- app/views app/helpers` finds no other serializer of it; the order serializers read only `created_at` from the log (`app/helpers/orders_helper.rb:520`). The one client that shows it is insgt-ops (`src/app/orders/logs/order-log-grid-data.model.ts:57`). insgt-photographers declares an `OrderLog` interface (`src/app/orders/store/order-log.model.ts:4`) that nothing imports, and the API would answer it 401. insgt-app, the two gallery apps and the tour have no match for `order_logs|orderLog`. So: ops only, admins and schedulers.
+- **Whether anything matches on the old text.** Nothing. `git grep -n -i -E "Failed to send|error \(attempts"` is empty in insgt-ops, insgt-app, insgt-photographers, insgt-disclosure-gallery, insgt-galleries and insgt-virtual-tour, and in insgt-api matches only the lines that build the strings. No query filters on `order_logs.notes`; every SQL reader of `order_logs` joins on `order_event_id` and `created_at`.
 - `send_notification_email` returns before `mail` outside production (`:58`). Its spec stubs `Rails.env`, as `spec/models/notification_send_to_message_service_spec.rb:46–48` does.
 - Nothing beyond the same-shaped raise was found in the two methods.
 
@@ -85,6 +88,9 @@ Recorded, not fixed here:
 
 - **Suite-wide test isolation (follow-up).** Rails boots under rspec with the real `.env`, untagged examples are unrestricted, and four examples reach real S3 (`spec/support/stripe.rb:5–14`). That describes the existing suite, not this slice (gate decision 1).
 - **The integer HTTP status of a provider error (follow-up candidate).** It would tell a 401 from a 404 on the `provider_error` line. It changes S0-A §D.6 and E-2, so it is not done here (gate decision 4).
+- **Existing order log rows keep the old text.** Rows written before the release hold the inspected exception after `->`. No backfill here: finding them is a `LIKE` over production `order_logs.notes`, and rewriting an audit row is its own decision.
+- **A staff-readable reason for a failed mail (follow-up).** Bad address, mail provider unavailable, or our bug, written into the order log in words. After this slice the log holds the exception's class name, which an engineer can read and a scheduler cannot.
+- **The rest of the order log entry.** `notification.rb:230` also interpolates `email.inspect` (recipient, subject, both bodies) and, for any error other than the mailer's, the raw `$ERROR_INFO`; `:213` does the same on the SMS path with a Twilio error. Those are the notification's own content going to the staff who sent it, and provider text on a path S0-A §D.3 does not name. Not changed here; candidates for the same follow-up.
 - **Callers of the notification mailers.** `order.rb:1119–1120` names `order_event_tag` and `failure`, neither of which exists in that method, so its rescue raises `NameError`. `notification.rb:215` and `:232` build an error email and never deliver it. `notification.rb:230` writes `email.inspect` into the order log. None is touched by U6.
 - `check_verify` turns a Twilio 404 (no pending verification for that number: expired, already approved, or never sent) into a 500. S0-A §D.7 keeps provider failures as 500s. After this slice those 500s report as `Auth::VerificationError` instead of `Twilio::REST::RestError`.
 - `verify_factor`, `create_factor`, `find_totp_factor_sid` are public, uncalled, and still raise raw provider errors.
@@ -99,7 +105,7 @@ Each is a gap S0-A §D leaves open.
 | # | Gap | Pinned | Rejected, and why |
 |---|---|---|---|
 | D1 | Exact log strings | `auth.request_verify outcome=accepted`, `auth.request_verify outcome=canceled`, `auth.request_verify outcome=provider_error`, `auth.create_factor_uri outcome=failed`, all at INFO. Literals; nothing interpolated but the two-way choice between `accepted` and `canceled`. | Keeping the `!!!!!!TWILIO_…` prefixes: a post-deploy grep could not tell old lines from new. |
-| D2 | Exception messages | `Auth::VerificationError` with `'auth.request_verify failed'` or `'auth.check_verify failed'`. Reset mail: `"Notifier.send_reset_password_email error (attempts: #{@token_attempts})"`, still a `RuntimeError`. U6, the same way: `"Notifier.send_notification_email error (attempts: #{@token_attempts})"` and `"Notifier.send_invoice_email error (attempts: #{@token_attempts})"`. | Including the original class name in the message: S0-A §D.6 says static, and on the `provider_error` branch the class is always `RestError` (gate decision 4). |
+| D2 | Exception messages | `Auth::VerificationError` with `'auth.request_verify failed'` or `'auth.check_verify failed'`. Reset mail: `"Notifier.send_reset_password_email error (attempts: #{@token_attempts})"`, still a `RuntimeError`. U6 (amended at the verification gate): `"Notifier.send_notification_email error (attempts: #{@token_attempts}): #{e.class.name}"` and `"Notifier.send_invoice_email error (attempts: #{@token_attempts}): #{e.class.name}"`, for example `Notifier.send_notification_email error (attempts: 3): ArgumentError`. Only `e.class.name`; nothing from `e.message` or `e.inspect`. A class name comes from code and cannot carry provider text, and the order's event log (row 14) keeps it as the reason. The reset-mail message stays without it: S0-A §D.6 pins it and nothing persists it. | Including the original class name in the message: S0-A §D.6 says static, and on the `provider_error` branch the class is always `RestError` (gate decision 4). |
 | D3 | Backtrace of the sanitized error | The original error's backtrace is passed as the third argument to `raise`. A backtrace is file, line and method name. Without it every failure points at the `raise` line and Honeybadger merges unrelated faults into one group. | A fresh backtrace: loses the only debugging detail that is safe to keep. |
 | D4 | Where `VerificationError` lives | A nested class, `Auth::VerificationError < StandardError`, in `lib/auth.rb`. | A file of its own: `lib` is autoloaded by path, and S0-A §D.3 says "small local". |
 | D5 | Rescue order in `request_verify` | `rescue Twilio::REST::RestError` first (logs `provider_error`, returns false, as today), then `rescue StandardError => error` raising `VerificationError`. The `return false if phone.blank?` guard stays above both and logs nothing. | One `StandardError` rescue returning false: turns an outage into "Not able to send a code." and hides it. |
@@ -128,7 +134,7 @@ No migration, no dependency, no model spend, no serializer or route change, no c
 
 **U5 — filter.** Append D6 to the list in `filter_parameter_logging.rb`.
 
-**U6 — notification and invoice mail (added at the gate).** `notifier.rb:72` and `:90` get U4's treatment: `raise RuntimeError, "<fixed, D2>", e.backtrace, cause: nil`. The rescues, sleeps, retries and the production guard at `:58` stay.
+**U6 — notification and invoice mail (added at the gate).** `notifier.rb:72` and `:90` get U4's treatment: `raise RuntimeError, "<D2>", e.backtrace, cause: nil`, with the class name appended in a seventh commit after the verification gate. The rescues, sleeps, retries and the production guard at `:58` stay.
 
 `Rails.logger`, the variable names `error` and `accepted`: full words, per the platform rule.
 
@@ -148,7 +154,7 @@ Twilio stubs (D9): `POST https://verify.twilio.com/v2/Services/<sid>/Verificatio
 | `spec/lib/auth_logging_spec.rb` | B9–B15, B19–B21, B26, the notice half of B25 |
 | `spec/requests/sessions_logging_spec.rb` | B9, B10, B12, B13, B16–B18 through the routes |
 | `spec/mailers/notifier_auth_logging_spec.rb` | B22, B23 (`spec/mailers/` does not exist yet) |
-| `spec/mailers/notifier_delivery_failure_spec.rb` | B27–B30 (U6) |
+| `spec/mailers/notifier_delivery_failure_spec.rb` | B27–B31 (U6) |
 | `spec/config/auth_parameter_filtering_spec.rb` | B24, the params half of B25 |
 
 ### Boundary cases
@@ -183,10 +189,12 @@ Expected values are reasoned from S0-A §D.5 and the source at `2fcf30ec`. "Capt
 | B24 | Filter over a nested payload | Masked at any depth: `username`, `USERNAME`, `scheduler`, `Scheduler`, `password`, `password_confirmation`, `email`, `phone_number`, `code`. The same through a JSON request sent in camelCase (`passwordConfirmation`, `phoneNumber`), read from `request.filtered_parameters`. Readable: `scheduler_id`, `schedulerId`, `username_hint`, `view: 'scheduler'`, `channel`, `marketing_source_id`. `userName` arrives as `user_name` and stays readable: that is the exact-key rule, and no code reads it (§1.4). |
 | B25 | Honeybadger notice | built from a B13 and a B18 error, and from a request carrying `username` and `scheduler`: the JSON payload holds no sentinel in message, causes or params. Built outside any `rescue`, because the gem falls back to `$!` for a missing cause (`notice.rb:212`). Never sent. |
 | B26 | Send inside `Rails.logger.tagged('S0A-REQUEST-01')` | the captured `auth.request_verify outcome=accepted` line carries the tag. Production tags every request with its id the same way (`production.rb:56`). |
-| B27 | Notification mail, `Rails.env` stubbed to production, `mail` raises three times with a sentinel message | `RuntimeError`, message exactly `Notifier.send_notification_email error (attempts: 3)`, `cause` nil, backtrace the original's; `mail` called 3 times; `sleep` called twice with 2; nothing delivered |
+| B27 | Notification mail, `Rails.env` stubbed to production, `mail` raises three times with a sentinel message | `RuntimeError`, message exactly `Notifier.send_notification_email error (attempts: 3): ArgumentError`, `cause` nil, backtrace the original's; `mail` called 3 times; `sleep` called twice with 2; nothing delivered |
 | B28 | Notification mail, normal, `Rails.env` stubbed to production | one message with the given `to`, `subject` and `from` |
-| B29 | Invoice mail, `mail` raises three times with a sentinel message | as B27 with `Notifier.send_invoice_email error (attempts: 3)` |
+| B29 | Invoice mail, `mail` raises three times with a sentinel message | as B27 with `Notifier.send_invoice_email error (attempts: 3): ArgumentError` |
 | B30 | Invoice mail, normal | one message to the given address, `from` the order's scheduler when there is one |
+| B31 | `Notification#send_to` for an email notification, `Rails.env` stubbed to production, `mail` raises three times with a sentinel message (added at the verification gate) | the order has one event entry; it starts `Failed to send notification[<id>] to ` and ends `for order[<id>] -> Notifier.send_notification_email error (attempts: 3): ArgumentError`; no sentinel in it |
+| B32 | The exception-rendering helper of `sessions_logging_spec.rb` (added at the verification gate) | both `env_config` keys are back at `:rescuable` and `true` after every example in the file, and after a wrapped block that raises |
 
 ### Red, and the deliberate break, per unit
 
@@ -197,13 +205,15 @@ Expected values are reasoned from S0-A §D.5 and the source at `2fcf30ec`. "Capt
 | U3 | B13, B14, B18, B20: the raw class is raised, and B18's FATAL block holds the provider message | Drop `cause: nil` → B13, B18 and B25 red |
 | U4 | B22: message holds the sentinel, `cause` set | Drop `cause: nil` → B22 red |
 | U5 | B24, B25: `username` and `scheduler` readable | Swap the Regexp for `:scheduler` → `scheduler_id` masked, B24 red |
+| U6 amendment | B27, B29, B31: the message ends at the attempt count | Interpolate `e.message` after the class name at `:72` → B27 and B31 red |
+| B32 | none on the production side; the helper already restored both keys | Leave `show_detailed_exceptions` out of the restore → every example in the file red |
 | U6 | B27, B29: message holds the sentinel, `cause` set. B28 and B30 are green at the base. | Drop `cause: nil` at `:72` → B27 red; restore `e.inspect` at `:90` → B29 red |
 
 ---
 
 ## 5. Coverage table
 
-8 Scope items, 6 Acceptance lines, 30 boundary cases: 44 rows. Scope and Acceptance are S0-A §D.6 and §D.14, numbered here because there is no prompt; S8 is the gate's addition.
+8 Scope items, 6 Acceptance lines, 32 boundary cases: 46 rows (44 at the plan gate; B31 and B32 came from the verification gate). Scope and Acceptance are S0-A §D.6 and §D.14, numbered here because there is no prompt; S8 is the gate's addition.
 
 | Row | Requirement | Proof |
 |---|---|---|
@@ -221,7 +231,7 @@ Expected values are reasoned from S0-A §D.5 and the source at `2fcf30ec`. "Capt
 | A4 | A safe outcome and request correlation remain | spec — the outcome lines (B9–B12, B21) and the tag on the line (B26) |
 | A5 | No dependency, credential, schema or infrastructure change | check — `git diff --name-only <base>..HEAD` prints exactly the twelve paths of §7. Rule: a manifest is a diff, not a behavior. |
 | A6 | Existing specs unchanged and green | check — full `bundle exec rspec`, exit 0; `git diff --name-status <base>..HEAD -- spec` shows only `A` lines. Rule: the skill's before-handoff check. |
-| B1–B30 | as §4 | spec — the file §4 assigns each |
+| B1–B32 | as §4 | spec — the file §4 assigns each; B32 in `sessions_logging_spec.rb` |
 
 ---
 
@@ -235,6 +245,8 @@ In insgt-api, on `fix/s0-a-2-auth-logging`, one unit each, messages per `git-com
 4. `fix: keep the rescued exception out of the reset-mail failure` — U4, `notifier_auth_logging_spec.rb`
 5. `fix: filter username and scheduler parameters` — U5, `auth_parameter_filtering_spec.rb`
 6. `fix: keep the rescued exception out of notification mail failures` — U6, `notifier_delivery_failure_spec.rb`
+7. `fix: name the exception class in notification mail failures` — U6 amended at the verification gate, B31
+8. `test: check the exception-rendering settings are restored` — B32
 
 In insgt-platform, on `docs/s0-a-2-auth-logging`, cut from `main` in a separate worktree so the slice 7 working tree is not touched: `s0-a-security-hotfixes.md` unchanged first, so the v2 write-back is a diff; then this plan; then any plan change, each in its own commit; then the write-back (§10).
 
@@ -276,7 +288,7 @@ heroku logs -n 1500 -a "$APP" | awk -v cutoff="$CUTOFF" '$1 > cutoff' | grep -c 
 
 No SMS, email or signup is sent to test the release, and no Twilio failure is induced (S0-A §D.12, §H.8). The provider paths are proven by the specs.
 
-**What a reader of the logs and of Honeybadger sees change.** No value in the apps moves, so there is no shift memo; this table stands in for one.
+**What a reader of the logs, of Honeybadger and of an order's event log sees change.** One value in the apps moves: the notes of an order event written when a notification mail fails, which admins and schedulers read in insgt-ops (§1.2 row 14). No number moves, so there is no shift memo; this table stands in for one.
 
 | Before | After |
 |---|---|
@@ -286,8 +298,8 @@ No SMS, email or signup is sent to test the release, and no Twilio failure is in
 | `TOTP_URI ERROR: …` | `auth.create_factor_uri outcome=failed` (no caller today) |
 | Honeybadger: `Twilio::REST::RestError`, `Twilio::REST::TwilioError` and any other class raised inside `Auth`, under `SessionsController#verify` and `#check_verify` | one class, `Auth::VerificationError`, split into groups by the preserved backtrace (D3). Its count is the sum of all of those, not the old `RestError` count. |
 | `RuntimeError: Notifier.send_reset_password_email error (attempts: 3): #<…>` | the same without the inspected exception: one group, not one per message |
-| `RuntimeError: Notifier.send_notification_email error (attempts: 3): #<…>` and the `send_invoice_email` twin | the same without the inspected exception |
-| Order event log, read in ops: `Failed to send notification[…] to … -> Notifier.send_notification_email error (attempts: 3): #<…>` (`notification.rb:230`) | the entry ends at `(attempts: 3)`. Staff no longer see why the mail could not be built; the backtrace in Honeybadger is where that is read. |
+| `RuntimeError: Notifier.send_notification_email error (attempts: 3): #<…>` and the `send_invoice_email` twin | `RuntimeError: Notifier.send_notification_email error (attempts: 3): ArgumentError`: the class name in place of the inspected exception, so one group per class |
+| Order event log, read in ops: `Failed to send notification[…] to … -> Notifier.send_notification_email error (attempts: 3): #<…>` (`notification.rb:230`) | `… -> Notifier.send_notification_email error (attempts: 3): ArgumentError`. The entry ends with the exception's class name and nothing the exception said. Rows written before the release keep the old text (§1.6). |
 
 **Recovery** is S0-A §D.13: forward-fix, never a rollback to a release without the redaction. A recovery build keeps the four deletions, every `cause: nil` and the filter.
 
@@ -297,9 +309,10 @@ No SMS, email or signup is sent to test the release, and no Twilio failure is in
   - D1–D7 and D11 (D7 corrects §D.4).
   - §G: what D8 substituted for items 1–3 and why; items 1–3 were not met.
   - §H.2: the branch was cut from `master` at `2fcf30ec`, not from the deployed revision.
-  - §D.3: scope extended to `send_notification_email` and `send_invoice_email` (U6).
+  - §D.3: scope extended to `send_notification_email` and `send_invoice_email` (U6), and to the order event log their message is written into (§1.2 row 14).
+  - §D.6: the two U6 messages end with the rescued exception's class name; the reset-mail message does not.
   - §D.5: the confirmation-mismatch signup is not an "existing 422" (§1.6).
-  - Named follow-ups: the orphan-account signup, suite-wide test isolation, the integer provider status.
+  - Named follow-ups: the orphan-account signup, suite-wide test isolation, the integer provider status, a staff-readable reason for a failed notification mail, and the rest of the order log entry (§1.6).
 - `docs/architecture/s0-a-security-hotfixes-codebase-notes.md`: created, with the `file:line` map of §1.2 as it stands after the slice.
 - `docs/architecture/reviews/<date>-slice-s0-a-2-insgt-api.md`.
 
@@ -310,7 +323,7 @@ No SMS, email or signup is sent to test the release, and no Twilio failure is in
 - **Rolling deploy.** Old dynos log the old lines until they stop. S0-A §D.11 records that time.
 - **S0-A.1 overlap.** None in production files. S0-A.1's `sessions_create_spec.rb` and this slice's `sessions_logging_spec.rb` are different files.
 - **`:offline` and the real `.env`.** D8 relies on WebMock and on stubs that match only synthetic credentials, not on absent credentials.
-- **Order logs say less (U6).** A notification that could not be built leaves an order log entry without the reason (§9).
+- **Order logs say less (U6).** A notification that could not be built leaves an order log entry with the exception's class name and not its message (§9). The staff-readable reason is a follow-up.
 
 ## 12. Questions closed at the plan gate, 2026-12-17
 
