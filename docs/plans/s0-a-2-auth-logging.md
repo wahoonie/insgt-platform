@@ -1,0 +1,359 @@
+# S0-A.2 / SEC-04 — Sensitive authentication logging — slice plan
+
+**Date:** 2026-12-17. **Status:** approved at the plan gate on 2026-12-17 with the changes recorded in §12; reviewed once (§14).
+**Repo:** `insgt-api` (single repo; no client change). **Branch:** `fix/s0-a-2-auth-logging`, cut from `master` at `2fcf30ec`.
+**Platform branch:** `docs/s0-a-2-auth-logging` in insgt-platform, for this plan, S0-A itself and the write-back.
+**Contract:** `docs/plans/s0-a-security-hotfixes.md` v1, §D (the hotfix), §F (manifest rows for S0-A.2), §G (test rows "2"), §H steps 5–6 and 9–10 (release). Cited below as "S0-A §…".
+**Skill:** `slice-implementation`. There is no slice prompt; Scope and Acceptance lines are taken from S0-A §D.6 and §D.14 and numbered here.
+
+**Classification.** Foundation row, for two reasons: `lib/auth.rb` is the Twilio Verify sender that every sign-in app calls, and S0-A v1 is an unreviewed plan standing in as the design, so the plan review applies whatever the row. Gates: all (nothing selected).
+
+**Where this file lives.** The skill says the slice's repo; every earlier insgt-api slice plan and the S0-A document itself are in `insgt-platform/docs/plans/`, so this one is too (gate decision 3).
+
+**Scope beyond S0-A §D.3.** The gate added U6: the two other `e.inspect` raises in `Notifier`.
+
+Paths below are relative to `apps/insgt-api` unless prefixed. `gems:` is `/home/vscode/.local/share/mise/installs/ruby/3.4.13/lib/ruby/gems/3.4.0/gems/`. Every "current behavior" statement was read at insgt-api `2fcf30ec` (`master`, clean), the same revision S0-A §B records.
+
+---
+
+## 1. Survey
+
+### 1.1 Prerequisites
+
+- S0-A.2 depends on no other hotfix (S0-A §A, §H.6). It does not touch `sessions_controller.rb`, which S0-A.1 owns.
+- No codebase notes and no contract spec exist for S0-A (`ls docs/architecture | grep s0-a` → empty; `ls apps/insgt-api/spec/architecture` holds no `s0_a*`). The notes are created at write-back.
+- insgt-api `master` is two commits ahead of `origin/master` (`git log --oneline origin/master..master` → `2fcf30ec`, `e97523d3`, the `users:list_without_active_team` rake task). What Heroku runs is not known from here. The branch is cut from `master` at `2fcf30ec` all the same (gate decision 2), which departs from S0-A §H.2; the release record lists every commit between the deployed revision and the merge commit (§9).
+
+### 1.2 The sinks, as they are
+
+| # | Location | What is there | Verified |
+|---|---|---|---|
+| 1 | `app/controllers/accounts_controller.rb:163` | `Rails.logger.info("convert_market_source_public_id_to_id: #{params.require(:account).inspect}")`. Runs on every `POST /accounts/create_public`, before validation (`:14`, `:155`). | Yes |
+| 2 | same, `:167` | `marketing_source.inspect` | Yes |
+| 3 | same, `:171` and `:175` | `options.inspect` — the permitted hash of `:153–154`: password, confirmation, email, phone, scheduler | Yes |
+| 4 | `lib/auth.rb:34` | `check.inspect`. `VerificationInstance#inspect` prints every property (`gems:twilio-ruby-5.76.0/lib/twilio-ruby/rest/verify/v2/service/verification.rb:370–373`) | Yes |
+| 5 | `lib/auth.rb:35` | `check.status` interpolated | Yes |
+| 6 | `lib/auth.rb:38` | `e.inspect` of a `RestError`, whose message is built from the provider's `message`, `details` and `more_info` (`gems:twilio-ruby-5.76.0/lib/twilio-ruby/framework/rest/error.rb:39–45`) | Yes |
+| 7 | `lib/auth.rb:65` | `e.inspect` in `create_factor_uri` | Yes |
+| 8 | `lib/auth.rb:47–56`, `:132–139` | `check_verify` rescues nothing. A `RestError` leaves `SessionsController#check_verify` (`app/controllers/sessions_controller.rb:94`) as a 500. | Yes |
+| 9 | `lib/auth.rb:22–40` | Anything but `RestError` leaves `request_verify`. A Faraday failure arrives as `Twilio::REST::TwilioError` (`gems:twilio-ruby-5.76.0/lib/twilio-ruby/http/http_client.rb:69–70`), which is not a `RestError`. | Yes |
+| 10 | `app/mailers/notifier.rb:48` | `raise "… (attempts: #{@token_attempts}): #{e.inspect}"` inside `rescue Exception => e`; Ruby also attaches `e` as the new error's `cause`. | Yes |
+| 11 | `config/initializers/filter_parameter_logging.rb:4–8` | Substring filters. Neither `username` nor `scheduler` matches any of them. | Yes |
+| 12 | `app/mailers/notifier.rb:72` | `send_notification_email` (`:57–73`): the same `rescue Exception => e`, two retries with `sleep 2`, then `raise "Notifier.send_notification_email error (attempts: …): #{e.inspect}"` | Yes |
+| 13 | `app/mailers/notifier.rb:90` | `send_invoice_email` (`:75–91`): the same shape, message `Notifier.send_invoice_email error (attempts: …): #{e.inspect}` | Yes |
+
+**Rows 12 and 13 (U6), surveyed after the gate.**
+
+- Callers: `send_notification_email` from `app/models/notification.rb:225` and `app/models/order.rb:1114`; `send_invoice_email` from `notification.rb:223`. All three call `deliver_now`.
+- The rescue wraps the mailer action only, so what `e` can be is whatever `set_header`, `Order.find` or `mail` raises while the message is built: a template error, or the Mail gem refusing an address or a subject, whose message quotes the value it refused. A delivery failure happens after the action and never reaches this rescue.
+- Where the raised message goes: both callers in `notification.rb` rescue it and write `$ERROR_INFO` into the order's event log (`:229–231`), which staff read in ops. So the inspected exception is persisted there today. After U6 the log entry ends at the attempt count.
+- `send_notification_email` returns before `mail` outside production (`:58`). Its spec stubs `Rails.env`, as `spec/models/notification_send_to_message_service_spec.rb:46–48` does.
+- Nothing beyond the same-shaped raise was found in the two methods.
+
+### 1.3 Where an escaped exception's message goes
+
+S0-A §D.1 says "Rails/error monitoring can receive those strings". The two routes, read from source:
+
+1. **`ActionDispatch::DebugExceptions`, at FATAL, to STDOUT.** `gems:actionpack-8.1.4.1/lib/action_dispatch/middleware/debug_exceptions.rb:148–162` writes the class, the message and one `Caused by: … (message)` line per cause. It runs only when the exception is rendered (`:45–46`, `:59`), which production does and the test environment does not (`config/environments/test.rb:33`).
+2. **Honeybadger.** The notice takes the message and walks the cause chain (`gems:honeybadger-6.10.0/lib/honeybadger/notice.rb:212`, `:549–556`). Neither is filtered; only params are.
+
+The Lograge request line is not a route. Rails sets `payload[:status]` when an action raises (`gems:actionpack-8.1.4.1/lib/action_controller/metal/instrumentation.rb:80–82`), so Lograge takes its status branch and never reaches the one that prints the message (`gems:lograge-0.14.0/lib/lograge/log_subscribers/base.rb:44–49`). The line says `status=500` and nothing more. (Corrected after review, P4.)
+
+So a fixed message with `cause: nil` closes both. A fixed message that keeps the cause closes neither.
+
+### 1.4 Callers and collisions
+
+- `Auth` is built in two places, both in `SessionsController`: `:81` (`request_verify`) and `:94` (`check_verify`). `create_factor_uri`, `create_factor`, `verify_factor` and `find_totp_factor_sid` have no caller: `git grep -n -E "create_factor_uri|verify_factor|create_factor\b" -- app lib spec config` returns only `lib/auth.rb`.
+- `Auth::VerificationError`: `git grep -n VerificationError -- app lib spec config` → empty.
+- `Notifier.send_reset_password_email` has one caller, `app/models/user.rb:101` (`deliver_now`), reached from `sessions_controller.rb:104` and `users_controller.rb:129`, `:243`, `:250`.
+- `:scheduler` as a parameter key is permitted in one place, `accounts_controller.rb:154`. `params[:view] = 'scheduler'` (`orders_controller.rb:135`, `:149`, `:670`) is a value and is not masked by a key filter.
+- JSON keys are underscored before the controller sees them (`config/initializers/json_param_key_transform.rb:2–6`). `userName` therefore arrives as `user_name`, which the exact filter does not match and the app does not read (`sessions_controller.rb:142` reads `params[:username]`). The clients send `username` (`insgt-ops/src/app/sessions/store/session.service.ts:18`). Form-encoded and query parameters are not transformed, so `USERNAME` or `Scheduler` can arrive as typed; the filter is case-insensitive for that reason.
+- No client reads a log line or the error class. No serializer, permitted param, route or enum changes.
+
+### 1.5 Patterns to copy
+
+- Request spec with Twilio stubbed at `Auth.new`: `spec/requests/sessions_verify_spec.rb:10–26`.
+- Per-example network block: the `:stripe` hook, `spec/support/stripe.rb:104–115`.
+- WebMock stubs of an outbound API with the real client: `spec/lib/recore_client_spec.rb:16`, `:109`.
+- Honeybadger notice built locally and never sent: `spec/config/honeybadger_spec.rb:67–97`.
+- `Account.create_public` fixtures and the role seeds it needs: `spec/requests/phone_numbers_spec.rb:535–541`, `spec/support/roles.rb`.
+- `spec/support/**/*.rb` is loaded by `spec/rails_helper.rb:26`.
+
+### 1.6 Found and left out of scope
+
+Recorded, not fixed here:
+
+- **Suite-wide test isolation (follow-up).** Rails boots under rspec with the real `.env`, untagged examples are unrestricted, and four examples reach real S3 (`spec/support/stripe.rb:5–14`). That describes the existing suite, not this slice (gate decision 1).
+- **The integer HTTP status of a provider error (follow-up candidate).** It would tell a 401 from a 404 on the `provider_error` line. It changes S0-A §D.6 and E-2, so it is not done here (gate decision 4).
+- **Callers of the notification mailers.** `order.rb:1119–1120` names `order_event_tag` and `failure`, neither of which exists in that method, so its rescue raises `NameError`. `notification.rb:215` and `:232` build an error email and never deliver it. `notification.rb:230` writes `email.inspect` into the order log. None is touched by U6.
+- `check_verify` turns a Twilio 404 (no pending verification for that number: expired, already approved, or never sent) into a 500. S0-A §D.7 keeps provider failures as 500s. After this slice those 500s report as `Auth::VerificationError` instead of `Twilio::REST::RestError`.
+- `verify_factor`, `create_factor`, `find_totp_factor_sid` are public, uncalled, and still raise raw provider errors.
+- **The orphan-account signup (named follow-up, gate decision 7).** A signup whose confirmation differs from its password leaves an account with no user. `Account#create_first_users` calls the non-bang `user.save` and ignores a false result (`app/models/account.rb:519–527`), nothing raises `RecordInvalid`, the transaction commits the account saved at `:425`, `account.errors` is blank and the controller renders `:show` (`accounts_controller.rb:74–76`). insgt-app copies the password into the confirmation (`insgt-app/src/app/sessions/create-account/create-account.page.ts:167`), so only a scripted caller reaches it. S0-A §D.5 calls this path an "existing 422"; the source says otherwise. (Found by the review, P5.)
+
+---
+
+## 2. Decisions this plan pins
+
+Each is a gap S0-A §D leaves open.
+
+| # | Gap | Pinned | Rejected, and why |
+|---|---|---|---|
+| D1 | Exact log strings | `auth.request_verify outcome=accepted`, `auth.request_verify outcome=canceled`, `auth.request_verify outcome=provider_error`, `auth.create_factor_uri outcome=failed`, all at INFO. Literals; nothing interpolated but the two-way choice between `accepted` and `canceled`. | Keeping the `!!!!!!TWILIO_…` prefixes: a post-deploy grep could not tell old lines from new. |
+| D2 | Exception messages | `Auth::VerificationError` with `'auth.request_verify failed'` or `'auth.check_verify failed'`. Reset mail: `"Notifier.send_reset_password_email error (attempts: #{@token_attempts})"`, still a `RuntimeError`. U6, the same way: `"Notifier.send_notification_email error (attempts: #{@token_attempts})"` and `"Notifier.send_invoice_email error (attempts: #{@token_attempts})"`. | Including the original class name in the message: S0-A §D.6 says static, and on the `provider_error` branch the class is always `RestError` (gate decision 4). |
+| D3 | Backtrace of the sanitized error | The original error's backtrace is passed as the third argument to `raise`. A backtrace is file, line and method name. Without it every failure points at the `raise` line and Honeybadger merges unrelated faults into one group. | A fresh backtrace: loses the only debugging detail that is safe to keep. |
+| D4 | Where `VerificationError` lives | A nested class, `Auth::VerificationError < StandardError`, in `lib/auth.rb`. | A file of its own: `lib` is autoloaded by path, and S0-A §D.3 says "small local". |
+| D5 | Rescue order in `request_verify` | `rescue Twilio::REST::RestError` first (logs `provider_error`, returns false, as today), then `rescue StandardError => error` raising `VerificationError`. The `return false if phone.blank?` guard stays above both and logs nothing. | One `StandardError` rescue returning false: turns an outage into "Not able to send a code." and hides it. |
+| D6 | The filter | One appended element: `/\A(?:username|scheduler)\z/i`. `ActiveSupport::ParameterFilter` tests a Regexp against each key at every depth (`gems:activesupport-8.1.4.1/lib/active_support/parameter_filter.rb:105–110`, `:140`), so it masks the leaf anywhere and leaves `scheduler_id` and `username_hint` alone. | The symbols `:username, :scheduler`: symbols are substring matches and would mask `scheduler_id`. |
+| D7 | What the filter changes in production | Honeybadger request-notice params, and the development log. It does not change the production request line: Lograge logs no params (`config/initializers/lograge.rb:3–5`). S0-A §D.4 reads as though it did. | — |
+| D8 | Test isolation | Specs run in the real tree, as every earlier slice has, and isolate themselves: each new spec file blocks the network per example with WebMock, replaces the three `TWILIO_*` values with synthetic ones, and drives the real `Auth` through WebMock stubs of `verify.twilio.com`. An unstubbed call fails the example instead of reaching Twilio. Accepted at the gate on two conditions that make it fail closed. **(a)** Every Twilio stub also matches the synthetic credentials: the synthetic service SID in the path and `basic_auth` of the synthetic account SID and token. A request built from the real `.env` values matches no stub and fails. One example proves it with a second synthetic credential, never the real one. **(b)** The `:offline` hook allows no hosts, localhost included, and afterwards restores the three WebMock settings it found (`allow_net_connect`, `allow_localhost`, `allow`), so no existing example changes behavior. This is **not** S0-A §G items 1–3 (disposable checkout without `.env`, egress denied at the container): §G is amended in the v2 write-back, not met, and the handoff report says so. The before-handoff suite stays whole, S3 examples included. | Mocking `Auth` whole, as `sessions_verify_spec.rb` does: the sinks are inside `Auth`. |
+| D9 | Real Twilio objects in specs | The real `Twilio::REST::Client` answers from stubbed HTTP, so `VerificationInstance#inspect` and `RestError#message` are the gem's own and carry the sentinels the way production would. | Doubles for `check` and the error: a double's `inspect` proves nothing about the gem's. |
+| D10 | Log capture | Two captures (S0-A §D.9). **Request capture:** a second logger on a `StringIO`, level INFO, attached with `Rails.logger.broadcast_to` and removed in `ensure`. INFO is production's level (`config/environments/production.rb:61`), and it keeps SQL binds out by level, not by filtering matches. **Helper capture:** around a direct call to `Auth` or `Notifier`, the same sink at DEBUG plus `$stdout` and `$stderr` redirected to `StringIO`, so a dump moved to `debug`, `puts` or `warn` is still caught. | Replacing `Rails.logger`: Lograge and `ActionController::Base.logger` hold the object captured at boot. |
+| D11 | Shared spec code | One new file, `spec/support/diagnostic_capture.rb`: the capture helpers and the `:offline` hook of D8(b). It is not in S0-A §F's manifest. It belongs to this patch alone, which is what §F's closing note asks for. | Copying the helper into five files. |
+| D12 | Contract spec | None added. The five spec files are the regression contract; S0-A §D.9 rules out a source grep as proof. | — |
+| D13 | Behavior examples are measured on the base | For signup and verification, the status and body assertions are written and run green on `2fcf30ec` before the production change; only the sentinel assertions are red there. That is what "unchanged" means here. | Reasoning the statuses from the code alone: two of them are not obvious (see Unverified 2). |
+
+---
+
+## 3. Approach, per unit
+
+No migration, no dependency, no model spend, no serializer or route change, no consuming-repo change. Deploy ordering: insgt-api alone.
+
+**U1 — signup dumps.** Delete `accounts_controller.rb:163`, `:167`, `:171`, `:175`. Nothing else in the method moves. Its return value is unused (`:155`).
+
+**U2 — send outcomes.** In `request_verify`, replace `:34–36` with the existing predicate held in a local and one fixed line (D1); replace `:38` with the `provider_error` line. In `create_factor_uri`, replace `:65` with the fixed line and name the rescue `StandardError` (a bare `rescue` already means that).
+
+**U3 — sanitized boundary.** Add `Auth::VerificationError`. Add the second rescue to `request_verify` (D5) and a method-level `rescue StandardError => error` to `check_verify`, each `raise VerificationError, '<fixed>', error.backtrace, cause: nil`. `SessionsController` is not edited: it has no rescue for this class, so the request stays a 500.
+
+**U4 — reset mail.** `notifier.rb:48` becomes `raise RuntimeError, "<fixed, D2>", e.backtrace, cause: nil`. The `rescue Exception`, the `sleep 2`, `retry` and `MAX_TOKEN_RETRIES` stay.
+
+**U5 — filter.** Append D6 to the list in `filter_parameter_logging.rb`.
+
+**U6 — notification and invoice mail (added at the gate).** `notifier.rb:72` and `:90` get U4's treatment: `raise RuntimeError, "<fixed, D2>", e.backtrace, cause: nil`. The rescues, sleeps, retries and the production guard at `:58` stay.
+
+`Rails.logger`, the variable names `error` and `accepted`: full words, per the platform rule.
+
+---
+
+## 4. Spec plan
+
+All new files; no existing spec is edited, skipped or deleted. Every file is tagged `:offline` (D11). Sentinels are unique per example: `S0A_PASSWORD_01!`, `S0A_CONFIRMATION_01!`, `s0a-registration-01@example.invalid`, `+1 202 555 0147`, `846291`, `S0A_PROVIDER_METADATA_01`, `S0A_ATTRIBUTION_01` (S0-A §G). Absence is asserted with `include?` on the whole capture, never a format snapshot.
+
+Twilio stubs (D9): `POST https://verify.twilio.com/v2/Services/<sid>/Verifications` and `…/VerificationCheck` (`gems:twilio-ruby-5.76.0/…/verification.rb:27`, `verification_check.rb:27`), matched by regexp on the path and by `with(body: hash_including(…))`: `To` is the stored phone in international format, `Channel` is `sms` or `call`, `Code` is the submitted code. Per D8(a) each stub's path holds the synthetic service SID and each carries `with(basic_auth: [<synthetic account SID>, <synthetic token>])`. A request with any other body, service SID or credential matches no stub and fails under `:offline`.
+
+| File | Covers |
+|---|---|
+| `spec/support/diagnostic_capture.rb` | `capture_info_log { … }` and `capture_all_output { … }` → String (D10); `:offline` around hook |
+| `spec/requests/accounts_auth_logging_spec.rb` | B1–B8 |
+| `spec/lib/auth_logging_spec.rb` | B9–B15, B19–B21, B26, the notice half of B25 |
+| `spec/requests/sessions_logging_spec.rb` | B9, B10, B12, B13, B16–B18 through the routes |
+| `spec/mailers/notifier_auth_logging_spec.rb` | B22, B23 (`spec/mailers/` does not exist yet) |
+| `spec/mailers/notifier_delivery_failure_spec.rb` | B27–B30 (U6) |
+| `spec/config/auth_parameter_filtering_spec.rb` | B24, the params half of B25 |
+
+### Boundary cases
+
+Expected values are reasoned from S0-A §D.5 and the source at `2fcf30ec`. "Capture" is the INFO log capture (D10).
+
+| # | Case | Expected |
+|---|---|---|
+| B1 | Signup, no `marketing_source_id` | 200; account, user, email, phone persisted; `marketing_source_id` nil; capture holds no sentinel |
+| B2 | Signup, known source `public_id` | 200; `account.marketing_source_id` is that source's id; `marketing_source_other` nil; no sentinel |
+| B3 | Signup, source with key `other` and free text | 200; `marketing_source_other` is the text; the text is not in the capture |
+| B4 | Email already held by a living user | 422 `errors`; no account created; no sentinel |
+| B5 | Primary mobile already held | 422; no account; no sentinel |
+| B6 | Phone Phoner rejects | 422; no account; no sentinel |
+| B7 | Confirmation differs from password | A characterization of the base: reasoned from §1.6 to be 200 with an account row and no user row. Measured on the base before U1 (Unverified 2). This slice neither fixes nor depends on it. Neither sentinel in the capture. |
+| B8 | No `account` envelope | 400 (`ParameterMissing`, rescuable under `show_exceptions = :rescuable`, `config/environments/test.rb:33`); no sentinel. Green on the base too: `require(:account)` at `:153` fails before the converter runs. A compatibility case, not a regression case. |
+| B9 | Send, Twilio answers `pending`; once with `sms`, once with `call` | `true` / 200; the stub saw that `Channel` and the stored phone as `To`; capture has `auth.request_verify outcome=accepted` exactly once; no phone, no metadata sentinel |
+| B10 | Send, Twilio answers `canceled` | `false` / 400 `Not able to send a code.`; `outcome=canceled` |
+| B11 | Send, any other status (`max_attempts_reached`) | `true`; `outcome=accepted`. The label follows the existing predicate (`lib/auth.rb:36`); S0-A §D.6 forbids changing it. |
+| B12 | Send, Twilio 400 whose message echoes the phone | `false` / 400; `outcome=provider_error`; the phone and the provider message are not in the capture |
+| B13 | Send, connection failure (`to_raise(Faraday::ConnectionFailed)`) | helper: raises `Auth::VerificationError`, message `auth.request_verify failed`, `cause` nil; no `outcome=` line. Route, with exceptions rendered as in B18: HTTP 500, not the 400 of B12. |
+| B14 | Send, internal error (`international_formatted` raises with a sentinel message) | as B13; sentinel absent from `message`, `full_message` and `cause` |
+| B15 | Send, blank phone | `false`; no HTTP request; no log line |
+| B16 | Check, `approved` | route: 200 with a JWT that decodes to the user; the stub saw the submitted `Code`; the code sentinel is not in the capture |
+| B17 | Check, `pending` | `false` / 400 `Not able to verify code.`; no JWT |
+| B18 | Check, Twilio 404 whose body carries a sentinel | helper: raises `Auth::VerificationError`, `auth.check_verify failed`, `cause` nil. Route, with the request's `action_dispatch.show_exceptions` set to `:all` and detailed exceptions off, so `DebugExceptions` renders and logs as production does: HTTP 500; the capture holds `Auth::VerificationError (auth.check_verify failed)`, no `Caused by:` line and no sentinel; the Lograge line says `status=500`; no JWT is encoded (spy on `JWT.encode`). |
+| B19 | Check, user without a primary phone | `false`; no HTTP request |
+| B20 | Check, `channel: :totp`, factor lookup fails | raises `Auth::VerificationError`, `cause` nil. Helper level only: the controller cannot pass `:totp` (`sessions_controller.rb:194`). |
+| B21 | `create_factor_uri`, factor creation fails | `nil`; capture has `auth.create_factor_uri outcome=failed`; no sentinel |
+| B22 | Reset mail, `mail` raises three times with a sentinel message | `RuntimeError`, message exactly `Notifier.send_reset_password_email error (attempts: 3)`, `cause` nil; `mail` called 3 times; `sleep` called twice with 2; nothing delivered |
+| B23 | Reset mail, normal | one message to the user's primary email, `from` the scheduler's address when there is one |
+| B24 | Filter over a nested payload | Masked at any depth: `username`, `USERNAME`, `scheduler`, `Scheduler`, `password`, `password_confirmation`, `email`, `phone_number`, `code`. The same through a JSON request sent in camelCase (`passwordConfirmation`, `phoneNumber`), read from `request.filtered_parameters`. Readable: `scheduler_id`, `schedulerId`, `username_hint`, `view: 'scheduler'`, `channel`, `marketing_source_id`. `userName` arrives as `user_name` and stays readable: that is the exact-key rule, and no code reads it (§1.4). |
+| B25 | Honeybadger notice | built from a B13 and a B18 error, and from a request carrying `username` and `scheduler`: the JSON payload holds no sentinel in message, causes or params. Built outside any `rescue`, because the gem falls back to `$!` for a missing cause (`notice.rb:212`). Never sent. |
+| B26 | Send inside `Rails.logger.tagged('S0A-REQUEST-01')` | the captured `auth.request_verify outcome=accepted` line carries the tag. Production tags every request with its id the same way (`production.rb:56`). |
+| B27 | Notification mail, `Rails.env` stubbed to production, `mail` raises three times with a sentinel message | `RuntimeError`, message exactly `Notifier.send_notification_email error (attempts: 3)`, `cause` nil, backtrace the original's; `mail` called 3 times; `sleep` called twice with 2; nothing delivered |
+| B28 | Notification mail, normal, `Rails.env` stubbed to production | one message with the given `to`, `subject` and `from` |
+| B29 | Invoice mail, `mail` raises three times with a sentinel message | as B27 with `Notifier.send_invoice_email error (attempts: 3)` |
+| B30 | Invoice mail, normal | one message to the given address, `from` the order's scheduler when there is one |
+
+### Red, and the deliberate break, per unit
+
+| Unit | Red at the base, for this reason | Deliberate break after green |
+|---|---|---|
+| U1 | B1–B7 sentinel assertions fail: the capture holds the password (line `:163`). B8 is green at the base. | Restore line `:171` alone → B2 and B3 red (B1 returns at `:164`); restore `:163` → B1 red |
+| U2 | B9–B12, B21: the `outcome=` line is missing and the capture holds the phone | Interpolate `check.status` into the line → B11 red; restore `e.inspect` at `:38` → B12 red |
+| U3 | B13, B14, B18, B20: the raw class is raised, and B18's FATAL block holds the provider message | Drop `cause: nil` → B13, B18 and B25 red |
+| U4 | B22: message holds the sentinel, `cause` set | Drop `cause: nil` → B22 red |
+| U5 | B24, B25: `username` and `scheduler` readable | Swap the Regexp for `:scheduler` → `scheduler_id` masked, B24 red |
+| U6 | B27, B29: message holds the sentinel, `cause` set. B28 and B30 are green at the base. | Drop `cause: nil` at `:72` → B27 red; restore `e.inspect` at `:90` → B29 red |
+
+---
+
+## 5. Coverage table
+
+8 Scope items, 6 Acceptance lines, 30 boundary cases: 44 rows. Scope and Acceptance are S0-A §D.6 and §D.14, numbered here because there is no prompt; S8 is the gate's addition.
+
+| Row | Requirement | Proof |
+|---|---|---|
+| S1 | The four signup log calls are gone; query, early returns and attribution unchanged | spec — `accounts_auth_logging_spec.rb`, B1–B3 |
+| S2 | `request_verify` logs a fixed outcome; `RestError` still returns false | spec — `auth_logging_spec.rb`, B9–B12 |
+| S3 | `request_verify` re-raises anything else as `Auth::VerificationError`, fixed message, no cause | spec — `auth_logging_spec.rb`, B13, B14 |
+| S4 | `check_verify` does the same at its public boundary, and never returns true or mints a JWT on failure | spec — `auth_logging_spec.rb` B18, B20; `sessions_logging_spec.rb` B18 |
+| S5 | `create_factor_uri` logs a fixed outcome and returns nil | spec — `auth_logging_spec.rb`, B21 |
+| S6 | The reset-mail terminal raise has no inspected exception and no cause; retries unchanged | spec — `notifier_auth_logging_spec.rb`, B22, B23 |
+| S7 | `username` and `scheduler` are filtered as exact leaf keys | spec — `auth_parameter_filtering_spec.rb`, B24 |
+| S8 | The notification and invoice mail raises have no inspected exception and no cause; retries unchanged | spec — `notifier_delivery_failure_spec.rb`, B27–B30 |
+| A1 | No sentinel in any affected sink, across success, rejection, validation and exception cases | spec — every B row's absence assertion |
+| A2 | Provider calls are stubbed and the network is blocked, failing closed | spec — in `auth_logging_spec.rb`: an unstubbed request raises `WebMock::NetConnectNotAllowedError`; a send made with a second synthetic credential matches no stub and raises; after an `:offline` example the three WebMock settings are what they were before it |
+| A3 | Signup, attribution and verification outcomes unchanged | spec — the status and persistence assertions of B1–B19, green on the base first (D13); the unknown-phone and missing-field responses stay with the existing `sessions_verify_spec.rb`, run unchanged |
+| A4 | A safe outcome and request correlation remain | spec — the outcome lines (B9–B12, B21) and the tag on the line (B26) |
+| A5 | No dependency, credential, schema or infrastructure change | check — `git diff --name-only <base>..HEAD` prints exactly the eleven paths of §7. Rule: a manifest is a diff, not a behavior. |
+| A6 | Existing specs unchanged and green | check — full `bundle exec rspec`, exit 0; `git diff --name-status <base>..HEAD -- spec` shows only `A` lines. Rule: the skill's before-handoff check. |
+| B1–B30 | as §4 | spec — the file §4 assigns each |
+
+---
+
+## 6. Commit sequence
+
+In insgt-api, on `fix/s0-a-2-auth-logging`, one unit each, messages per `git-commit-messages`, no trailer:
+
+1. `fix: stop logging signup parameters` — U1, `accounts_auth_logging_spec.rb`, `spec/support/diagnostic_capture.rb`
+2. `fix: log fixed outcomes for verification sends` — U2, `auth_logging_spec.rb` (B9–B12, B15, B21)
+3. `fix: raise a sanitized error when a verification call fails` — U3, the rest of `auth_logging_spec.rb`, `sessions_logging_spec.rb`
+4. `fix: keep the rescued exception out of the reset-mail failure` — U4, `notifier_auth_logging_spec.rb`
+5. `fix: filter username and scheduler parameters` — U5, `auth_parameter_filtering_spec.rb`
+6. `fix: keep the rescued exception out of notification mail failures` — U6, `notifier_delivery_failure_spec.rb`
+
+In insgt-platform, on `docs/s0-a-2-auth-logging`, cut from `main` in a separate worktree so the slice 7 working tree is not touched: `s0-a-security-hotfixes.md` unchanged first, so the v2 write-back is a diff; then this plan; then any plan change, each in its own commit; then the write-back (§10).
+
+## 7. Files
+
+Eleven paths in insgt-api: `app/controllers/accounts_controller.rb`, `lib/auth.rb`, `app/mailers/notifier.rb`, `config/initializers/filter_parameter_logging.rb`, and seven new files under `spec/` (§4). S0-A §F lists nine; the others are D11 and U6's spec.
+
+## 8. Checks
+
+- In the loop: `ruby -c` on each touched file and `git diff --check` (S0-A §D.10); the touched area's specs — `spec/requests/sessions_verify_spec.rb`, `password_rate_limit_spec.rb`, `users_create_spec.rb`, `accounts_account_type_spec.rb`, `phone_numbers_spec.rb`, `spec/models/user_primary_email_spec.rb`, `user_primary_phone_spec.rb`, `spec/config/honeybadger_spec.rb` (S0-A §G).
+- Before the handoff, on the final HEAD: full `bundle exec rspec`; `ruby -c` on the four production files; `rails_best_practices -e "db/migrate,vendor" .` with the same warning count as the base (counted at the branch cut). The repo has no `.rubocop.yml`, no brakeman and no bundler-audit in its `Gemfile` (`grep -n -E "rubocop|brakeman|bundler-audit" Gemfile` → `rubocop` only), so lint is what slices 4 and 5 of the Rails upgrade used.
+- Known flakes: `account_classification_rake_spec.rb:156` and `calculator_spec.rb:965` fail when a second ticks. A failure there is rerun, not fixed here.
+
+## 9. Release and post-deploy verification
+
+Dan's, on the Mac (S0-A §H.5–6, §D.11–13). Every command prints a count, a status or process metadata, never a log line, so nothing sensitive from before the release is displayed.
+
+**Before promotion.** Dan fills in the target list; `insgtapi` on Heroku is the production API (gate decision 6). One row per target in the release record: the revision it runs now, the intended SHA, the release version, and the time the last old process stopped. Because the branch is cut from `master` and not from the deployed revision (gate decision 2), the record also lists every commit between the deployed revision and the merge commit: `git log --oneline <deployed>..<merge commit>`, which holds at least the two rake-task commits `e97523d3` and `2fcf30ec`.
+
+Run once per target:
+
+```bash
+APP=insgtapi
+heroku releases -n 1 -a "$APP"
+heroku ps -a "$APP"
+CUTOFF=<ISO time the last old dyno stopped, read from the line above>
+heroku logs -n 1500 -a "$APP" | awk -v cutoff="$CUTOFF" '$1 > cutoff' | grep -c -E "convert_market_source_public_id_to_id|TWILIO_VERIFY|TOTP_URI ERROR"
+heroku logs -n 1500 -a "$APP" | awk -v cutoff="$CUTOFF" '$1 > cutoff' | grep -c "auth.request_verify outcome="
+```
+
+| # | Check | Expected, reasoned before the code exists |
+|---|---|---|
+| 1 | Release SHA, per target | the merge commit of this branch |
+| 2 | Process list | every web and worker process started after the release |
+| 3 | Old prefixes after the cutoff | 0 |
+| 4 | New outcome lines after the cutoff | at least 1 once anyone has signed in by SMS in the ordinary course; 0 until then is not a failure |
+| 5 | 5xx count for `SessionsController` and `AccountsController#create_public` over the first hour | no higher than the hour before |
+| 6 | Honeybadger over the next day | the mapping below |
+
+No SMS, email or signup is sent to test the release, and no Twilio failure is induced (S0-A §D.12, §H.8). The provider paths are proven by the specs.
+
+**What a reader of the logs and of Honeybadger sees change.** No value in the apps moves, so there is no shift memo; this table stands in for one.
+
+| Before | After |
+|---|---|
+| `convert_market_source_public_id_to_id: …`, `marketing_source: …`, `options: …` twice, per signup | nothing |
+| `!!!!!!TWILIO_VERIFY_CHECK: …` and `…_STATUS: …` | `auth.request_verify outcome=accepted` or `outcome=canceled` |
+| `!!!!!!TWILIO_VERIFY_ERROR: …` | `auth.request_verify outcome=provider_error` |
+| `TOTP_URI ERROR: …` | `auth.create_factor_uri outcome=failed` (no caller today) |
+| Honeybadger: `Twilio::REST::RestError`, `Twilio::REST::TwilioError` and any other class raised inside `Auth`, under `SessionsController#verify` and `#check_verify` | one class, `Auth::VerificationError`, split into groups by the preserved backtrace (D3). Its count is the sum of all of those, not the old `RestError` count. |
+| `RuntimeError: Notifier.send_reset_password_email error (attempts: 3): #<…>` | the same without the inspected exception: one group, not one per message |
+| `RuntimeError: Notifier.send_notification_email error (attempts: 3): #<…>` and the `send_invoice_email` twin | the same without the inspected exception |
+| Order event log, read in ops: `Failed to send notification[…] to … -> Notifier.send_notification_email error (attempts: 3): #<…>` (`notification.rb:230`) | the entry ends at `(attempts: 3)`. Staff no longer see why the mail could not be built; the backtrace in Honeybadger is where that is read. |
+
+**Recovery** is S0-A §D.13: forward-fix, never a rollback to a release without the redaction. A recovery build keeps the four deletions, every `cause: nil` and the filter.
+
+## 10. Write-back
+
+- S0-A document: version 2, a change-log line, and these amendments:
+  - D1–D7 and D11 (D7 corrects §D.4).
+  - §G: what D8 substituted for items 1–3 and why; items 1–3 were not met.
+  - §H.2: the branch was cut from `master` at `2fcf30ec`, not from the deployed revision.
+  - §D.3: scope extended to `send_notification_email` and `send_invoice_email` (U6).
+  - §D.5: the confirmation-mismatch signup is not an "existing 422" (§1.6).
+  - Named follow-ups: the orphan-account signup, suite-wide test isolation, the integer provider status.
+- `docs/architecture/s0-a-security-hotfixes-codebase-notes.md`: created, with the `file:line` map of §1.2 as it stands after the slice.
+- `docs/architecture/reviews/<date>-slice-s0-a-2-insgt-api.md`.
+
+## 11. Risks
+
+- **Honeybadger regrouping.** Existing `verify` and `check_verify` 500s change class (§9). Anyone watching the old group sees it go quiet.
+- **Less to go on in support.** A failed send says `provider_error` and nothing else. The detail is in the Twilio console.
+- **Rolling deploy.** Old dynos log the old lines until they stop. S0-A §D.11 records that time.
+- **S0-A.1 overlap.** None in production files. S0-A.1's `sessions_create_spec.rb` and this slice's `sessions_logging_spec.rb` are different files.
+- **`:offline` and the real `.env`.** D8 relies on WebMock and on stubs that match only synthetic credentials, not on absent credentials.
+- **Order logs say less (U6).** A notification that could not be built leaves an order log entry without the reason (§9).
+
+## 12. Questions closed at the plan gate, 2026-12-17
+
+None is open. Dan's answers, in the order the questions were asked:
+
+1. **Test isolation.** D8 accepted on the two fail-closed conditions now written into it. §G is amended, not met. The review's other objections describe the existing suite and are a follow-up (§1.6). The before-handoff suite stays whole.
+2. **Base.** Cut from `master` at `2fcf30ec`. Recorded as a departure from S0-A §H.2; §9 carries the commit list.
+3. **Plan location.** insgt-platform, on `docs/s0-a-2-auth-logging`, S0-A committed unchanged first (§6).
+4. **Original error class.** Left out. The integer HTTP status is the follow-up candidate (§1.6).
+5. **The two other `e.inspect` raises.** Folded in as U6 and a sixth commit.
+6. **Other deployments.** Does not block. §9 is parameterized by app; Dan fills in the targets before promotion.
+7. **Orphan-account signup.** Its own fix. B7 stays a characterization, measured on the base before U1.
+
+## 13. Unverified
+
+1. That `Rails.logger` is a `BroadcastLogger` in test, that the Lograge and `DebugExceptions` lines reach a logger added with `broadcast_to`, and that `tagged` reaches it (D10, B18, B26). Read from Rails 8.1's source, not run. The first red runs show it.
+2. B7's status, body and row counts. Reasoned in §1.6, not run; that `user.save(current_user)` returns false and does not raise rests on reading `create_first_users` alone. Measured on the base before U1 and written into this plan in its own commit.
+6. That a request spec can turn exception rendering on for one request through its `env:` (B13, B18). If not, the example sets and restores `Rails.application.env_config`.
+3. The WebMock URL patterns and the JSON a `VerificationInstance` needs. Read from the gem's `@uri` lines, not exercised.
+4. The `rails_best_practices` baseline at `2fcf30ec`. Last measured at an older base (326).
+5. Nothing in this plan was run. No spec, no Rails boot.
+7. That WebMock's `basic_auth` matcher sees the credentials the Twilio client sends, and that the three WebMock settings can be read and restored through `WebMock::Config.instance` (D8). Read from the gems, not run.
+8. That `send_notification_email` and `send_invoice_email` can be driven in a mailer spec with `Rails.env` stubbed and `mail` stubbed to raise (B27, B29).
+
+## 14. Plan review
+
+One round. Codex `gpt-6-astra`, reasoning effort `max`, sandbox `danger-full-access` in worktree mode (the `codex sandbox true` probe failed), in a detached worktree at the base, `2fcf30ecbfb6a10f351b74fa7b3fe98889a00033`. The session header matched the command. 38 commands, 158,361 tokens, 2026-12-17 23:03:38Z to 23:10:55Z. Snapshot `/tmp/codex-plan-review-s0-a-2/plan.md`, sha256 `ff4df7ba8c0d850ad7a48f682fb36040abed186c8c6ba58a59ed3ad613f0eb7f` before and after. Afterwards the worktree was clean and at the base, and the real tree's HEAD and status were unchanged. 
+
+**Second round: not run.** The skill runs one only if a blocker fix changes the commit sequence or the migration shape. The one blocker was P1; its fix (D8's two conditions) lands inside commits 1 and 2 and moves nothing. The sequence did grow by a sixth commit, but through gate decision 5, not through a blocker fix, and there is no migration. U6 is therefore unreviewed until the adversarial review reads its code. It has U4's shape, which this round did read.
+
+| ID | Severity | Disposition | Change or reason |
+|---|---|---|---|
+| P1 | blocker | Decided at the gate; fixed | D8 accepted with two fail-closed conditions: stubs match the synthetic service SID and credentials, and `:offline` allows no hosts and restores what it found. §G is amended in the write-back, not met. |
+| P2 | minor | Fixed in part | `git diff --check` added to §8. RuboCop rejected: the repo has no `.rubocop.yml`, and running without one was already declined for this repo (`docs/plans/rails-upgrade-slice-5.md`, Decisions 4). |
+| P3 | minor | Rejected at the gate | The plan stays in insgt-platform, on its own branch (§6). |
+| P4 | major | Fixed | Verified at `instrumentation.rb:80–82`. §1.3 corrected: Lograge is not a leak route. B18 now renders the exception so `DebugExceptions` logs, and asserts HTTP 500. |
+| P5 | major | Fixed | Verified at `account.rb:519–527`. B7 no longer says "no account"; it characterizes the base. The defect is recorded in §1.6 as a named follow-up, and not fixed. |
+| P6 | minor | Fixed | U1's break names B2 and B3 for line `:171` and B1 for `:163`; B8 marked green at the base. |
+| P7 | major | Fixed | D10 gains the all-severity and stdout/stderr capture S0-A §D.9 asks for. |
+| P8 | major | Fixed | Stubs match `To`, `Channel` and `Code`; B9 runs for `sms` and `call`; B13 gains a route case; the authorization responses are mapped to the existing spec under A3. |
+| P9 | major | Fixed | §1.4 corrected (`userName` becomes `user_name`); B24 gains casing cases and readable controls. |
+| P10 | major | Fixed | A4's configuration-diff check replaced by a spec, B26. |
+| P11 | major | Fixed in part | §9 gains per-target rows, the process list, a time cutoff on the counts and the recovery rule. Decided at the gate: the commands are parameterized by app and Dan fills in the targets; the base is `master`, with the commit list in the release record. |
+| P12 | major | Fixed | The SMS sign-in smoke is gone; §9 observes ordinary traffic. |
+| P13 | minor | Fixed | §9 gains the before-and-after table and drops "about the same rate". |
+
+Challenges to logged decisions: none raised.
