@@ -506,3 +506,14 @@ Both of the gate's stop conditions were met, so the run stopped before the branc
 | P8 | minor | Moot: row 7 dropped (decision 5) | Row 7's pipeline has no time bound and `--tail` replays earlier lines. The row filters on recorded start and end timestamps, or is dropped. |
 
 Challenges to logged decisions: D7 (P1), answered by decision 1.
+
+## 15. As built, 2026-12-18
+
+Recorded at the write-back; the sections above are the plan as approved and are left as written.
+
+- **Commits in insgt-api**, base `f22cdfc2`, head `2442aa0f`: the six of §6 in their order (`d3a18a8e`, `732f55d6`, `2050612b`, `9cdb5a6e`, `b8a586d8`, `38bebce6`), then three spec commits from the adversarial review (`f9f754d5`, `5384fe68`, `2442aa0f`). The review record is `docs/architecture/reviews/2026-12-18-slice-s0-a-1-insgt-api.md`.
+- **§13 items 1, 6 and 12: every "reasoned" base value held.** Those that an example could show were green on the base in U0 or red before their unit. Seven sat behind a looped example's first failure and were measured with the base controller checked out (`survey/probe4-base-controller.txt`, T01–T07): U+00A0 against U+00A0 is 200; a deleted phone, an account-typed email and an account-typed phone are each 422 for the ordinary password and `NoMethodError` for the master. B26's role fixtures and B40's two controls ran green on the base.
+- **§13 item 11:** nothing before `create`'s own query calls `User.joins`; the U2a red run showed one call, the query's.
+- **Examples.** §4's rows are proven by 97 examples in `sessions_create_spec.rb` and 13 in `sessions_authentication_compatibility_spec.rb`. Every variant whose outcome this slice changes has its own example; characterization rows that share one are listed in the review record.
+- **D11 as built:** the spies are installed in a `before` and their counts reset by `sign_in`, which gives each count the scope D11 asks for without installing spies after the preflight. `seeded_row_state` seeds the reset fields before every refusal snapshot.
+- **Counts on the final head:** 2492 examples, 0 failures (base 2382, measured at `f22cdfc2`); `rails_best_practices` 342 warnings, as the base.
