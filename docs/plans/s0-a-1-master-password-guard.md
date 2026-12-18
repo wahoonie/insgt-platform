@@ -352,9 +352,9 @@ Four paths in insgt-api. Modified: `app/controllers/sessions_controller.rb`. Add
 **Was the bypass reachable on a deployed target?** §1.3 measures the test environment. P01 and P02 need the variable unset; P03 and P04 need it blank.
 
 - What S0-A settles: the variable is present on every deployment, by the owner's statement of 2026-12-17 (S0-A header, §C.11, K row O-1). That covers "unset" as of that date. It does not cover "blank", and it does not cover the time before: the S0-A.2 release record shows `insgtapi` v692, `Set ACCOUNT_PASSWORD config vars`, at 2026-12-17 03:37 UTC. Heroku words a first set and a change the same way, so the record does not say whether the variable existed before v692. Dan knows what v692 did; nothing in the repo does.
-- **v692: open, and Dan's to state.** The round-two decisions (§12) carried both readings and chose neither: (A) v692 changed a value that was already set and nonblank, or (B) v692 set the variable for the first time, so P01 and P02 were reachable on `insgtapi` before it. His statement goes here, dated, when he gives it. Under either, this slice is unchanged and no release-history command is run for it; under B, S0-A §I.2 becomes its own item and is not started in this run.
+- **v692, Dan's statement of 2026-12-18 about `insgtapi`:** v692 changed a value that was already set and nonblank. The variable was never unset or blank on production, so P01–P04 were not reachable there. No release-history command is run for it.
 - No command in this plan reads whether the variable is set and nonblank. The CLI can only answer by fetching the value, which S0-A §C.11 rules out by name ("rather than `config:get`, config dumps, or a client-side filtered secret fetch").
-- Tokens: a token minted through the bypass is an ordinary token for that user. It carries no `exp` (P19) and survives every later sign-in (B37), so this release retires none. That is S0-A §I.2's work ("Review lifetime/revocation", "Choose narrowly scoped invalidation": the per-user `version`), under K rows B-2 and B-3, and S0-A §J's third bullet.
+- Tokens: a token minted through the bypass is an ordinary token for that user. It carries no `exp` (P19) and survives every later sign-in (B37), so this release retires none. That is S0-A §I.2's work ("Review lifetime/revocation", "Choose narrowly scoped invalidation": the per-user `version`), under K rows B-2 and B-3, and S0-A §J's third bullet. A pointer only: with the statement above, nothing in this slice triggers it.
 
 **Release.** Dan's, on the Mac (S0-A §C.11, §H.6). `ACCOUNT_PASSWORD` is not read, changed or unset. Every command below prints release or process metadata.
 
@@ -447,7 +447,7 @@ Dan's, in the order of his reply.
 
 1. **P1, the NUL guard:** the blanket refusal stays; D7's premise restated; B31 gains the offset-71 row, the 72-byte-then-NUL row and the no-NUL control, alongside P6's. Carried into B10's wording, §9's caller table, §11 and the v3 amendments to S0-A §C.4 and §C.8.
 2. **P2, row 5:** dropped in production, kept in dev with its second outcome.
-3. **v692: not decided.** The reply carried both readings (§9) with a note to keep one. Row 0 and its command are dropped under either, and P4 is moot. The statement itself is open with Dan.
+3. **v692:** settled by Dan's follow-on the same day: the value was already set and nonblank, so P01–P04 were not reachable on `insgtapi` (§9). Row 0 and its command are dropped, and P4 is moot.
 4. **P3, row 4:** an account whose own password Dan knows differs from the master value; a failure is inconclusive.
 5. **Row 7:** dropped, with its pipeline and §13 item 9. P8 is moot.
 6. **P5, P6, P7:** accepted as planned.
