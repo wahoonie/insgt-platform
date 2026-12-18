@@ -335,6 +335,23 @@ heroku logs -n 1500 -a "$APP" | awk -v cutoff="$CUTOFF" '$1 > cutoff' | grep -c 
 
 No SMS, email or signup is sent to test the release, and no Twilio failure is induced (S0-A §D.12, §H.8). The provider paths are proven by the specs.
 
+**Release record, 2026-12-18.** One target: `insgtapi`. Read by Dan from `heroku releases`, `heroku ps` and `heroku logs`; times UTC.
+
+| Target | Live before | Released | Release | Last old process stopped |
+|---|---|---|---|---|
+| `insgtapi` | v691 `Deploy 795882f8` (2026-12-09). Config-only releases since: v692 `Set ACCOUNT_PASSWORD config vars` (2026-12-17 03:37), v693 `Detach PAPERTRAIL` (2026-12-17 22:38) | `f22cdfc2`, tag `v7.57.0`, the merge of `fix/s0-a-2-auth-logging` | v694, 08:49:41 | 08:49:44.921 (`backgroundworker.1`, status 0; `web.1` and `web.2` exited 143 at 08:49:43). New processes up 08:49:45–50. |
+
+Commits shipped, `git log --oneline 795882f8..f22cdfc2`: 19. The sixteen of §6, the merge commit, and `e97523d3` and `2fcf30ec`, the `users:list_without_active_team` rake task (`lib/tasks/users.rake` and its spec; nothing runs it at boot or per request).
+
+| # | Result |
+|---|---|
+| 1 | v694 `Deploy f22cdfc2`. Pass. |
+| 2 | `backgroundworker.1`, `web.1`, `web.2`, all started after v694; no other process type. Pass. |
+| 3 | 0 after the cutoff `2026-12-18T08:49:44.921396+00:00`. Pass. |
+| 4 | 2, at 08:52:17 and 09:01:20, both `outcome=accepted`, each tagged with its request id, no phone number. **Both came from Dan's own test**: an SMS sign-in at 08:52 and a signup through the app at 09:01, followed by a verification. That departs from the line above and from S0-A §D.12: one production signup and two verification SMS were made to test the release. The signup's request logged only the Lograge summary (`status=200`, no parameters), and the signup created a real account in production. |
+| 5 | Pending: first hour ends 09:49:41. Compare in Honeybadger or the Metrics tab, since the log buffer does not reach the hour before and Papertrail is detached. |
+| 6 | Pending: by 2026-12-19. |
+
 **What a reader of the logs, of Honeybadger and of an order's event log sees change.** One value in the apps moves: the notes of an order event written when a notification mail fails, which admins and schedulers read in insgt-ops (§1.2 row 14). No number moves, so there is no shift memo; this table stands in for one.
 
 | Before | After |
