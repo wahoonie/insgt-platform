@@ -65,7 +65,7 @@ Lines are insgt-api at `a765c7f9` on `fix/s0-a-2-auth-logging` (base `2fcf30ec`,
 
 ## S0-A.1 — master password authentication guard
 
-Lines are insgt-api at `2442aa0f` on `fix/s0-a-1-master-password-guard` (base `f22cdfc2`, `master`). Not merged or deployed. The slice plan is `docs/plans/s0-a-1-master-password-guard.md`.
+Lines are insgt-api at `2442aa0f` on `fix/s0-a-1-master-password-guard` (base `f22cdfc2`, `master`), merged to `master` as `f1ff654e` and released on `insgtapi` as v695 on 2026-12-18. The slice plan is `docs/plans/s0-a-1-master-password-guard.md`.
 
 ### Production code
 

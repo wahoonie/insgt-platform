@@ -517,3 +517,19 @@ Recorded at the write-back; the sections above are the plan as approved and are 
 - **Examples.** §4's rows are proven by 97 examples in `sessions_create_spec.rb` and 13 in `sessions_authentication_compatibility_spec.rb`. Every variant whose outcome this slice changes has its own example; characterization rows that share one are listed in the review record.
 - **D11 as built:** the spies are installed in a `before` and their counts reset by `sign_in`, which gives each count the scope D11 asks for without installing spies after the preflight. `seeded_row_state` seeds the reset fields before every refusal snapshot.
 - **Counts on the final head:** 2492 examples, 0 failures (base 2382, measured at `f22cdfc2`); `rails_best_practices` 342 warnings, as the base.
+
+## 16. Release record, `insgtapi`, 2026-12-18
+
+From Dan's `heroku releases -n 3 -a insgtapi` and `heroku ps -a insgtapi`, pasted into the session. Times are US Eastern (-0500).
+
+| §9 row | Expected | Read |
+|---|---|---|
+| 1, the release before | `Deploy f22cdfc2` | v694, `Deploy f22cdfc2`, 03:49:41. The base was what ran. |
+| 2, the release | the merge commit of this branch | v695, `Deploy f1ff654e`, 06:00:24. `f1ff654e` is `Merge branch 'fix/s0-a-1-master-password-guard'`, parents `f22cdfc2` and `2442aa0f`; its tree is the reviewed head's (`git diff 2442aa0f f1ff654e` is empty). `master`, `origin/master` and `heroku/master` are all `f1ff654e`. |
+| 2, the processes | every web and worker process started after the release | `backgroundworker.1` up 06:00:28, `web.2` up 06:00:33, `web.1` up 06:00:38: all after 06:00:24. No process from v694 remains. |
+| 3, Dan's own password in production | in, as before | Success, reported by Dan on 2026-12-18. |
+| 4, the master value as an account whose own password differs | in, as before | Success, reported by Dan on 2026-12-18. The fallback works on the deployed configuration. |
+| 5, dev only: the master value with `nobody@example.invalid` | "Not authenticated" | The local hand check ran successfully, reported by Dan on 2026-12-18. Not run in production, by design. |
+| 6, Honeybadger over the next day | the two 500s stop; `gsub` continues; no new class | due 2026-12-19 |
+
+`ACCOUNT_PASSWORD` was not read, changed or unset. Row 5 is dev only and is not run in production. `insgtapi` is the one target this record covers.

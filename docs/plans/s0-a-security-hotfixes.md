@@ -1,6 +1,6 @@
 # S0-A — Emergency Security Hotfixes — Implementation Plan
 
-**Date:** 2026-12-17. **Version:** 3 (2026-12-18; amendments in section M, change log in section N). **Status:** S0-A.2 released on `insgtapi` (the record is in `docs/plans/s0-a-2-auth-logging.md`). S0-A.1 implemented on `fix/s0-a-1-master-password-guard` in insgt-api, not pushed, merged or deployed. S0-A.3 is as planned in version 1.
+**Date:** 2026-12-17. **Version:** 3 (2026-12-18; amendments in section M, change log in section N). **Status:** S0-A.2 released on `insgtapi` (the record is in `docs/plans/s0-a-2-auth-logging.md`). S0-A.1 released on `insgtapi` as v695, `f1ff654e` (the record is §16 of `docs/plans/s0-a-1-master-password-guard.md`). S0-A.3 is as planned in version 1.
 
 This document is the sole new deliverable. No application source, existing tests, dependencies, migrations, environment configuration, infrastructure, AWS resources, branches, commits, or deployments were changed. No application tests, production probes, Lambda invocations, email/SMS sends, customer-account access, or historical-log/mailbox investigations were performed.
 
