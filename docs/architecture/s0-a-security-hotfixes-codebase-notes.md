@@ -44,7 +44,7 @@ Lines are insgt-api at `a765c7f9` on `fix/s0-a-2-auth-logging` (base `2fcf30ec`,
 | `spec/requests/sessions_logging_spec.rb` | `/sessions/verify` and `/sessions/check_verify`, including both 500s rendered as production does. | S0-A.2 |
 | `spec/mailers/notifier_auth_logging_spec.rb` | Reset mail, build failure and normal path. | S0-A.2 |
 | `spec/mailers/notifier_delivery_failure_spec.rb` | Notification and invoice mail, build failure and normal path; the order event entry after a failed build. | S0-A.2 |
-| `spec/requests/reset_mail_delivery_failure_spec.rb` | Reset mail, delivery failure: the helper, the notice, the two routes. Runs at production's log level. | S0-A.2 |
+| `spec/requests/reset_mail_delivery_failure_spec.rb` | Reset mail, delivery failure: the helper, the notice, and the one route that sends (`PUT /users/reset_password`). Since S0.3 its `update_password` example asserts that an expired link does not reach delivery. Runs at production's log level. | S0-A.2, S0.3 |
 | `spec/models/order_prepay_notification_delivery_failure_spec.rb` | Prepay notification, delivery failure: the cause chain. | S0-A.2 |
 | `spec/config/auth_parameter_filtering_spec.rb` | The filter over nested hashes, JSON requests, query strings and a notice. | S0-A.2 |
 
@@ -163,3 +163,45 @@ Lines are insgt-order-archiver (`functions/insgt-order-archiver`) at `2a93260a` 
 | `serverless.yml` (no `package` key) | Everything that is not a dev dependency ships, the tests included. The four AWS SDK packages are dev dependencies: production uses the runtime's. |
 | `apps/insgt-ops/src/app/raw-photos/store/raw-photo.service.ts:56–58` | `downloadZipUrl`: posts `{orderId}` with a user's JWT to this Lambda. Called from `orders/raw-photos/order-raw-photos.component.ts:73–78` and `processing/dashboard/daily-tasks.component.ts:204–209`. By source it is always refused. |
 | `functions/insgt-raw-archiver/handler.js:82–84`, `:91–101` | Reflects `error.message` in a 400 and forwards `Authorization`. No caller in the workspace. |
+
+---
+
+## S0.3 — update_password oracle and the reset routes
+
+Lines are insgt-api at `0edd3b52` on `fix/s0-3-update-password-oracle` (base `f1ff654e`, `master`). Not merged when this was written. The slice plan, which is also its design, is `docs/plans/s0-3-update-password-oracle.md`.
+
+### Production code
+
+| File and line | What it is | Slice |
+|---|---|---|
+| `app/models/email.rb:33` | `scope :user_address`. Exact, case-insensitive lookup of a user's address: `LOWER(emails.address) = LOWER(?)`, user resource type only, blank or NUL-holding input returns `none`. No status filter, on purpose; callers add their own. The only address lookup the reset routes use. | S0.3 |
+| `app/controllers/users_controller.rb:2–6` | The `password-reset` limit on `reset_password`: 10 per 10 minutes per IP, cache key `rate-limit:password-reset:<ip>`. The key is unchanged from before S0.3; `password_rate_limit_spec.rb` seeds it as a literal. | S0-A.2; comment S0.3 |
+| `app/controllers/users_controller.rb:12–15` | `UPDATE_PASSWORD_LIMIT = 10` and its `rate_limit`, `name: 'update-password'`, per IP, its own counter. There is no address-keyed limit (plan D5). | S0.3 |
+| `app/controllers/users_controller.rb:210` | `find_reset_password_user`: `Email.user_address(...).first`. A `%` or `_` in the address is a literal. `.first` is the lowest id and can be a deleted row (see below). | S0.3 |
+| `app/controllers/users_controller.rb:222–223` | `reset_password_params`: `params.expect(user: [:email])`. A `user` that is not an object is 400. | S0.3 |
+| `app/controllers/users_controller.rb:249–267` | `find_update_password_user`. One query: the user holding the submitted `reset_token` whose id is among `Email.user_address(token)`. Blank, NUL-holding or missing values, a wrong pair, a nil `reset_at` and a link two hours old or older all get the same refusal. Sends no mail, writes nothing. | S0.3 |
+| `app/controllers/users_controller.rb:269` | `render_reset_link_refused`: the one refusal, 422, text approved by the engineer and asserted as a literal in `users_update_password_spec.rb`. | S0.3 |
+| `app/controllers/sessions_controller.rb:15–21` | `RESET_PASSWORD_LIMIT` and `RATE_LIMIT_WINDOW` stay here and are read by `UsersController`. This controller no longer has a `reset_password` action, its `rate_limit`, or `find_reset_password_user`. | S0.3 (U5) |
+| `config/routes.rb` | `PUT /sessions/reset_password` is gone; the path answers 404. | S0.3 (U5) |
+
+### Specs
+
+| File | Covers | Slice |
+|---|---|---|
+| `spec/models/email_user_address_spec.rb` | The scope: wildcards as literals, case folding on both sides, resource type, blank and NUL, a deleted row returned. 6 examples. | S0.3 |
+| `spec/requests/users_update_password_spec.rb` | `update_password`: the refusal's literal and every refusal compared with it; no mail and no write on refusal; the two-hour boundary; success and reuse; a deleted user's JWT refused; a malformed `user` is 400. 22 examples. | S0.3 |
+| `spec/requests/users_reset_password_spec.rb` | `reset_password`: `%` and `_` send nothing; exact match sends; a malformed `user` is 400. 3 examples. | S0.3 |
+| `spec/requests/sessions_reset_password_removed_spec.rb` | The removed path: the same 404 and body for a matching address, a non-matching one, no session parameters and the 11th request; no route, no action. 6 examples. | S0.3 |
+| `spec/requests/password_rate_limit_spec.rb` | Adds the `update-password` limit (11th request 429, per IP, separate from `password-reset`, window end) and the literal `password-reset` key. | S0-A.2, S0.3 |
+
+### Left as found, and why it matters to the next slice
+
+| File and line | What it is |
+|---|---|
+| `app/controllers/users_controller.rb:210` | The sender's `.first` can pick a deleted email row. In the production restore, 12 addresses have a deleted lowest-id row and an active row on another user; those 12 users get a 200 and no mail. Base behavior. A status filter here is a decision for the engineer (plan §17.2 item 1). |
+| `app/controllers/users_controller.rb:136–153` | `reset_password` rotates the token on every call, delivers inside the request, and answers 500 when delivery fails against 200 for an unknown address. S1 direction: plan §1.6 item 2. |
+| `app/controllers/users_controller.rb:155–` | `update_password` after the before-action: lookup and save are not one transaction, and a blank or malformed password with a valid link answers 200 and uses the link up (plan §17.2 items 3 and 4). |
+| `app/models/user.rb:131–144` | `clear_password_reset!` and `reset_password!`, the only writers of `reset_token` and `reset_at`; they set both together. |
+| `lib/app_jwt.rb:25` | Passes the algorithm in `JWT.decode`'s `verify` position and is safe only through the gem's default of `['HS256']`; a JSON-array payload and an object `sub` raise `TypeError`. Probed, no bypass, not changed (plan §1.6 item 12). |
+| `app/models/email.rb` `taken_by_a_living_owner?`, `sessions_controller.rb` `create` | Fold the address in Ruby, not SQL. 0 rows differ between the two folds in the production restore (plan §1.6 item 7). |
+| S0-A.1's row for `sessions_controller.rb:230` above | Superseded: `find_reset_password_user` in `SessionsController` was removed by U5. |
