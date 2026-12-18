@@ -1,6 +1,6 @@
 # S0-A — Emergency Security Hotfixes — Implementation Plan
 
-**Date:** 2026-12-17. **Version:** 2 (2026-12-18; amendments in section M, change log in section N). **Status:** S0-A.2 implemented on `fix/s0-a-2-auth-logging` in insgt-api, not pushed, merged or deployed. S0-A.1 and S0-A.3 are as planned in version 1.
+**Date:** 2026-12-17. **Version:** 3 (2026-12-18; amendments in section M, change log in section N). **Status:** S0-A.2 released on `insgtapi` (the record is in `docs/plans/s0-a-2-auth-logging.md`). S0-A.1 implemented on `fix/s0-a-1-master-password-guard` in insgt-api, not pushed, merged or deployed. S0-A.3 is as planned in version 1.
 
 This document is the sole new deliverable. No application source, existing tests, dependencies, migrations, environment configuration, infrastructure, AWS resources, branches, commits, or deployments were changed. No application tests, production probes, Lambda invocations, email/SMS sends, customer-account access, or historical-log/mailbox investigations were performed.
 
@@ -833,9 +833,80 @@ None is done. Each is a candidate for its own decision.
 | Integer provider status | The HTTP status of a provider error on the `provider_error` line, to tell a 401 from a 404. Changes §D.6 and E-2. | `lib/auth.rb:70` |
 | Existing order log rows | Rows written before the release hold the inspected exception. | `order_logs.notes` |
 
+## M (continued). Version 3 amendments — S0-A.1 as implemented
+
+The slice plan is `docs/plans/s0-a-1-master-password-guard.md`; its decision numbers (D1–D14), probes (P, Q, R, T) and boundary cases (B1–B43) are cited here. The `file:line` map is `docs/architecture/s0-a-security-hotfixes-codebase-notes.md`. The text of sections C, F, G and H above is version 1 and is left as written; where this section disagrees with it, this section is what was built.
+
+### M.7 The correction as built (amends §C.4, §C.6)
+
+`SessionsController#create` runs in this order, and the order is the security property:
+
+1. `params[:password]` is read once. Anything but a `String` is refused with 422 before the query and before `create_params` (D1).
+2. **A string holding a NUL is refused with 422, before the query.** §C.4 says strings reach BCrypt unchanged; this is the one exception (D7, decided at the plan gate and kept after the plan review's second round). BCrypt raises on a NUL in the first 72 bytes it reads, so the request was a 500 for an identifier an eligible user has and a 422 for one nobody has, which told an unauthenticated caller which identifiers exist. Strings otherwise reach BCrypt unchanged, its 72-byte truncation included.
+3. The eligibility query, unchanged. No user is a 422, whatever the password.
+4. The user's own password.
+5. `master_password_authenticated?`: both values `String`, both `valid_encoding?`, neither `blank?`, then `ActiveSupport::SecurityUtils.secure_compare` over `Digest::SHA256.digest` of each (D2–D4). `ENV['ACCOUNT_PASSWORD']` is read there and nowhere else, once per call (D5). The encoding check comes before `blank?`, which raises on a string invalid in its encoding.
+
+"Blank" is `String#blank?`: U+00A0 and U+3000 are blank, U+200B is not (D2). Every refusal renders through `render_not_authenticated`, the same status and body as before (D14). `user_not_authenticated?` takes the captured password as a second argument and has one caller. `require_params` stays defined and unwired.
+
+### M.8 The matrix, measured (amends §C.5)
+
+§C.5's "Before" column is marked inferred. It was measured at `f22cdfc2` (plan §1.3). Where the measurement differs from or adds to §C.5:
+
+| Request | Measured before | After |
+|---|---|---|
+| password missing or null, variable unset | 200 with the user's token | 422 |
+| `""` against `""`, JSON or form-encoded; the same whitespace on both sides, U+00A0 included | 200 with the user's token | 422 |
+| every other non-string shape, variable unset or `""` (20 combinations) | 422 | 422, now before BCrypt. No further bypass shape was found. |
+| a JSON number that spells the user's password | 200 | 422 |
+| the master value with an identifier no eligible user has | `NoMethodError` (500), every time, where §C.1 says "can raise" | 422 |
+| a string password holding a NUL in its first 72 bytes, eligible user | `ArgumentError` (500) | 422 |
+| the same, no user | 422 | 422 |
+| a 72-byte password followed by a tail that holds a NUL | 200 | 422 |
+| a 72-byte password followed by a tail with no NUL | 200 | 200 |
+| neither `username` nor a string password | `NoMethodError` (500) | 422 |
+| `username` missing or a number, with a string password | `NoMethodError` (500) | unchanged (M.6) |
+
+A digit anywhere in the identifier selects the phone branch of the query. That applies to §G's own sentinel addresses (`s0a-registration-01@…`), which therefore cannot be used as sign-in identifiers in a fixture unless the user has a phone row (D11).
+
+### M.9 Accepted changes to requests that succeed today (amends §C.8)
+
+Two, both to values that are not the user's password as typed:
+
+- A JSON number whose string form is the user's password (§C.8 already accepts this).
+- A user's 72-byte password followed by a tail that holds a NUL. BCrypt never compared that tail. Accepted by the owner on 2026-12-18; the plan had first claimed the NUL guard refused no working sign-in, and the plan review's second round showed that false.
+
+### M.10 Test isolation (amends §C.9, §G; items 1–3 were not met)
+
+As M.3: the specs ran in the working tree with the real `.env` loaded. §G items 1–3 were not met for this slice either. What stands in:
+
+- `spec/support/master_password_configuration.rb` stubs `ENV['ACCOUNT_PASSWORD']` in every example of both spec files, with synthetic values, and makes `ENV.fetch` raise for that key. No example ran against the real value, and whether `.env` holds the variable was deliberately not probed.
+- **The absent variable is the stub returning nil, not §C.9's child process.** `ENV[]` returns nil for an absent key, the controller reads the variable no other way, and a child process would load `.env` again through dotenv.
+- Both files carry `:offline`.
+
+### M.11 Release verification (amends §C.12, §H)
+
+- **Owner's statement, 2026-12-18, about `insgtapi`:** release v692 changed a value that was already set and nonblank. The variable was never unset or blank on production, so the two bypass conditions were not reachable there.
+- No command reads whether the variable is set and nonblank; §C.11 rules out fetching the value.
+- The master-workflow smoke uses an account whose own password the owner knows differs from the master value. An account whose own password is the master value signs in by the ordinary path and proves nothing about the fallback. A failure is inconclusive.
+- **No negative check with the master value is run in production.** Nothing shows a chosen identifier is absent there, and a match would sign in as that user. The request spec proves the refusal; the release SHA proves the code is deployed; Honeybadger shows the 500 stopping.
+- Tokens carry no `exp`, and a sign-in does not retire one already issued. Nothing in this slice triggers §I.2.
+
+### M.12 Follow-ups recorded by S0-A.1
+
+None is done. They join M.6's table.
+
+| Follow-up | What | Where |
+|---|---|---|
+| `username` is not type-checked | A missing or non-string `username` with a string password raises `NoMethodError` on `gsub`, whether or not the user exists. Pinned by a spec that a fix has to change. | `app/controllers/sessions_controller.rb:193` (insgt-api) |
+| A digit in the only email, no active phone | Such a user cannot sign in by password: the digit selects the phone branch, which needs an active phone row. | `app/controllers/sessions_controller.rb:81–91` |
+| Response time tells no-user from wrong-password | BCrypt runs only when a user was found. True before and after. | `app/controllers/sessions_controller.rb:95` |
+| Cypress keeps the master value in its command log | insgt-ops types it without `log: false` at `cypress/e2e/sign-in-email.cy.ts:44`, `marketing-sources/marketing-sources-list.cy.ts:12`, `sales-person.cy.ts:16` and `cypress/support/commands.ts:127`. The value comes from the environment (`cypress.config.ts:10`, `:101`), never a committed literal. Video and screenshots are off, nothing is recorded to Cypress Cloud, there is no CI, and no artifact directory is tracked. Whether insgt-app and insgt-photographers type the same value was not established. The facts are in the slice plan §10. | insgt-ops `cypress/` |
+
 ## N. Change log
 
 | Version | Date | Change |
 |---|---|---|
 | 1 | 2026-12-17 | Planning document for S0-A.1, S0-A.2 and S0-A.3. |
 | 2 | 2026-12-18 | S0-A.2 implemented. Section M added: scope beyond §D.3 (two more mailer raises, the order-log message, delivery failures at two call sites), the messages as built, §G items 1–3 not met and what was substituted, the base departing from §H.2, §D.5's 422 corrected, and nine follow-ups. Sections A–L are unchanged. |
+| 3 | 2026-12-18 | S0-A.1 implemented. M.7–M.12 added: the guard order as built, with a NUL in the password refused before the query (amends §C.4); §C.5's matrix measured; a second accepted change to a succeeding request (§C.8); the absent variable tested as a stub returning nil (§C.9, §G); the owner's statement on v692 and the release checks as run (§C.12, §H); four follow-ups. |
