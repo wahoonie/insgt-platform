@@ -405,7 +405,7 @@ aws apigateway get-integration --rest-api-id "$API_ID" --resource-id "$RESOURCE_
 
 Expected: the URI ends `function:insight-order-archiver-prod-zip/invocations`, with no `:<version>` or `:<alias>` after the function name (row 17 of §1.2). Then the gateway serves `$LATEST` and row 3's checksum is the serving code. A qualifier means the release must publish and route that version, and row 3 is read for it (S0-A §H.7).
 
-**Row 2 — the build block and the three `smoke` lines.** Expected: the build lines as commented, the two `handler.js` checksums equal; four versions printed; both test files pass, B45 and B49 included. **Run once before the merge** on Dan's Mac at `2a93260`: the install, the package and both test files (9 of 9, 140 of 140, image digest `sha256:18cfc842…`). Not run then: the listing and checksum lines and the version line. After the merge, the whole row runs from the merge commit.
+**Row 2 — the build block and the three `smoke` lines.** Expected: the build lines as commented, the two `handler.js` checksums equal; four versions printed; both test files pass, B45 and B49 included. **Run once before the merge** on Dan's Mac at `2a93260`: the install, the package and both test files (9 of 9, 140 of 140, image digest `sha256:18cfc842…`). Then the listing lines (`@aws-sdk` or `.env`: 0; `@img/sharp-linux-x64/`: 4) and the version line: the runtime's `client-s3`, `client-ssm`, `lib-storage` and `s3-request-presigner` are all 3.1105.0. Not run then: the two checksum lines, which belong to the merge commit's build. After the merge, the whole row runs from the merge commit.
 
 **Row 3 — the revision after the release.** Row 1's first command again. Expected: `CodeSha256` equals the build block's last line; `LastModified` is the release time.
 
@@ -512,7 +512,7 @@ Also decided: the second plan-review round is accepted as not run. B49 is added 
 
 1. Every expected value in §4 marked "reasoned". Each is run on the base in U0 or as a unit's red.
 2. What is deployed (§1.1). §9 row 1.
-3. That the runtime's SDK honours `abortSignal` and `maxAttempts: 1` as 3.957.0 does, and its version. B45 in the Lambda image (§9) is the check; it has not run.
+3. ~~That the runtime's SDK honours `abortSignal` and `maxAttempts: 1` as 3.957.0 does, and its version.~~ Run before the merge (§9 row 2): the runtime's SDK is 3.1105.0, the artifact holds none of its own, and B45 passed against it.
 4. ~~That `sgMail.setTimeout` bounds connection time.~~ Measured by Dan outside the repo: the real 7.7.0 client with `setTimeout(1000)` and a connect that never completes rejects with `ECONNABORTED` at about 1,025 ms. B49 pins it on the locked versions and passes in the container (about one second).
 5. What the Lambda runtime does with the unhandled rejection of P13: fatal, and able to surface in the next invocation, per AWS sources cited by Dan; not tested on `nodejs22.x`. §9 row 6's `"UnhandledPromiseRejection"` count is the observation.
 6. That the real `Upload` hangs as the stub does in P22 and P23.

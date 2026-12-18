@@ -964,7 +964,7 @@ A related case the hotfix also leaves: when a listener fires and the upload stil
 
 ### M.18 Packaging and release (amends §E.11, §F, §H)
 
-- **Production runs the AWS SDK the `nodejs22.x` runtime provides**, not the 3.957.0 of `node_modules`: the four SDK packages are dev dependencies and the 2026-10-27 artifact holds none. `abortSignal` and `maxAttempts: 1` were read and tested against 3.957.0; the release smoke runs them against the runtime's copy.
+- **Production runs the AWS SDK the `nodejs22.x` runtime provides**, not the 3.957.0 of `node_modules`: the four SDK packages are dev dependencies and the 2026-10-27 artifact holds none. `abortSignal` and `maxAttempts: 1` were read and tested against 3.957.0, and the pre-merge release smoke ran the same examples against the runtime's copy, 3.1105.0.
 - **The test files ship in the artifact**, as `README.md` already does: `serverless.yml` has no `package` key and the hotfix does not touch that file. They hold only synthetic sentinels and nothing loads them (D14). The release smoke runs from the unpacked artifact because of it.
 - **The release is code-only** (`update-function-code`), decided by the owner. The CloudFormation stack still records the 2026-10-27 artifact, so the next full `sls deploy` must be from a commit that contains this fix, and the checksum is read again after any stack operation. Serverless is pinned at 4.45.0 for the package step; it is not in the lockfile.
 - **The release install keeps `SHARP_IGNORE_GLOBAL_LIBVIPS=1`.**
