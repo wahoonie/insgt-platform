@@ -1,6 +1,6 @@
 # S0-A — Emergency Security Hotfixes — Implementation Plan
 
-**Date:** 2026-12-17. **Version:** 1. **Status:** Planning complete; implementation requires explicit owner approval.
+**Date:** 2026-12-17. **Version:** 2 (2026-12-18; amendments in section M, change log in section N). **Status:** S0-A.2 implemented on `fix/s0-a-2-auth-logging` in insgt-api, not pushed, merged or deployed. S0-A.1 and S0-A.3 are as planned in version 1.
 
 This document is the sole new deliverable. No application source, existing tests, dependencies, migrations, environment configuration, infrastructure, AWS resources, branches, commits, or deployments were changed. No application tests, production probes, Lambda invocations, email/SMS sends, customer-account access, or historical-log/mailbox investigations were performed.
 
@@ -766,3 +766,76 @@ Resolution paths: B-1 is the owner's explicit implementation response. The relea
 - [x] No application source/existing test/configuration/infrastructure changes made; only this planning document created.
 
 **STOP: await explicit owner approval. No implementation begins from this planning assignment.**
+
+## M. Version 2 amendments — S0-A.2 as implemented
+
+The slice plan is `docs/plans/s0-a-2-auth-logging.md`; its decision numbers (D1–D15) and boundary cases (B1–B44) are cited here. The `file:line` map is `docs/architecture/s0-a-security-hotfixes-codebase-notes.md`. The text of sections D, G and H above is version 1 and is left as written; where this section disagrees with it, this section is what was built.
+
+### M.1 Scope (amends §D.3, §F)
+
+§D.3 limits the mailer change to `send_reset_password_email`'s terminal rescue. The owner extended it three times. The rule that decided each: **this hotfix closes sinks that leave the application (the Rails log, including the exception log, and Honeybadger). The order event log is ops-only application data and is a follow-up.**
+
+- `Notifier#send_notification_email` and `#send_invoice_email`: the same `e.inspect` raise, given the same treatment (plan gate, 2026-12-17).
+- The message of those two raises is persisted by `Notification#send_to_email` into the order's event log, so it ends with the rescued exception's class name (verification gate, 2026-12-17).
+- Delivery failures. The mailer rescues wrap building the message only; `deliver_now` sends it afterwards. Sanitized at two call sites: `User#reset_password_and_send_notification` and `Order#send_prepay_notification` (review round 1, 2026-12-18). The two `deliver_now` calls in `Notification#send_to_email` are not changed, because the order event log is their only sink.
+
+§F's manifest of nine paths became sixteen: six production files modified (`accounts_controller.rb`, `auth.rb`, `notifier.rb`, `filter_parameter_logging.rb`, `user.rb`, `order.rb`) and ten files added under `spec/`, two of them shared support.
+
+### M.2 Messages and diagnostics (amends §D.5, §D.6)
+
+| Where | Version 1 | As built |
+|---|---|---|
+| `Auth` log lines | fixed operation and outcome | `auth.request_verify outcome=accepted`, `outcome=canceled`, `outcome=provider_error`; `auth.create_factor_uri outcome=failed` |
+| `Auth::VerificationError` | fixed message, `cause: nil` | `auth.request_verify failed`, `auth.check_verify failed` |
+| Reset mail, build failure | fixed message with the retry count | `Notifier.send_reset_password_email error (attempts: N)`, unchanged from the plan |
+| Notification and invoice mail, build failure | not in scope | `Notifier.send_notification_email error (attempts: N): <ExceptionClass>` and the `send_invoice_email` twin |
+| Reset mail, delivery failure | not in scope | `User#reset_password_and_send_notification delivery failed: <ExceptionClass>` |
+| Prepay notification, delivery failure | not in scope | `Order#send_prepay_notification delivery failed: <ExceptionClass>`, raised into the existing rescue (M.6) |
+| Parameter filter | exact leaf-key regex for `username` and `scheduler` | the same keys, also in their query-string spellings: `account[scheduler]`, percent-encoded brackets, an array suffix or a child key after the name |
+
+- **The original error class is not in the `Auth` messages** (plan gate decision 4). Messages stay static per §D.6. The class name is used only where the message is persisted or where it tells a build failure from a delivery failure.
+- **The backtrace is passed as `backtrace_locations`.** §D.6 says to retain no raw cause and is silent on the trace. The first implementation passed the backtrace strings; Rails builds the trace it logs from the locations, so a sanitized 500 was logged with no trace. Found on a development sign-in, corrected in `b18c702e`.
+- **§D.5's "Existing validation/duplicate rejection: existing 422" is wrong for one case.** A signup whose confirmation differs from its password returns 200 and leaves an account with no user (`Account#create_first_users` uses the non-bang `save` and ignores false). Measured on `2fcf30ec`; characterized by a spec, not fixed (M.6).
+- **Lograge is not a route for an exception's message.** §D.1 implies the request summary can carry it; Rails sets the status on a raising action, and Lograge logs only `status=500`. The routes are `ActionDispatch::DebugExceptions` and Honeybadger.
+
+### M.3 Test isolation (amends §G; items 1–3 were not met)
+
+§G items 1–3 ask for a disposable checkout without `.env`, a dedicated empty database, and egress denied at the container. **None of the three was done.** The specs ran in the working tree, as every earlier slice's have, with the real `.env` loaded by dotenv. What was substituted, accepted at the plan gate on two conditions:
+
+- Every new spec file is tagged `:offline`. The hook blocks every host, localhost included, for the example and then restores the four WebMock settings it found, so no existing example changes behavior.
+- Every Twilio stub matches only synthetic credentials: a synthetic service SID in the path and `basic_auth` of a synthetic account SID and token. A request built from the real `.env` values matches no stub and fails. One example proves it with a second synthetic credential, never the real one.
+- One example shows an unstubbed request raising; one is enough, since the block is the shared hook and not per-file code.
+
+Why: the sinks are inside `Auth`, so mocking `Auth` whole would test nothing, and the full §G isolation is a change to the whole suite, not to this slice. Items 4–6 were met. The before-handoff suite was run whole, S3 examples included. Suite-wide isolation is a follow-up (M.6).
+
+### M.4 Base and release (amends §H.2, §H.5)
+
+- The branch was cut from `master` at `2fcf30ec`, not from the deployed revision, which was not known from the checkout. The release record therefore lists every commit between the deployed revision and the merge commit; that list holds at least `e97523d3` and `2fcf30ec` (the `users:list_without_active_team` rake task).
+- `insgtapi` is the production API app. The slice plan's §9 commands take the app as a variable; the release owner fills in the target list before promotion (O-2 stands).
+
+### M.5 What a reader sees change (adds to §D.12)
+
+Beyond §D.12: Honeybadger regroups verification 500s under `Auth::VerificationError`; the reset mail has two distinct failures (build, delivery); and one value inside the apps moves. The notes of an order event written when a notification mail could not be built now end with the exception's class name in place of the inspected exception. Admins and schedulers read those notes in insgt-ops; nothing else serializes them and nothing matches on the text. **The order event log is mixed after this release:** a build failure records the fixed message, a delivery failure still records the mail server's raw error, and rows written before the release keep the old text. No backfill.
+
+### M.6 Follow-ups recorded by S0-A.2
+
+None is done. Each is a candidate for its own decision.
+
+| Follow-up | What | Where |
+|---|---|---|
+| Orphan-account signup | A confirmation mismatch on public signup returns 200 and leaves an account with no user. insgt-app copies the password into the confirmation, so the app does not trigger it. | `app/models/account.rb:519–527` |
+| What a failed notification records on the order | One design for the entry: the recipient and both bodies (`email.inspect`), the raw Twilio error on the SMS path, the raw mail delivery error, a staff-readable reason, and the broken rescue in `send_prepay_notification` that raises `NameError`. | `app/models/notification.rb:213`, `:230`; `app/models/order.rb:1117–1121` |
+| Malformed JSON bodies | A parse error quotes the bad token and is logged as a `Caused by:` line. App-wide; exposes only the sender's own input. The log line is gated by `log_rescued_responses`, and Rails also writes the whole raw body at DEBUG (`log_parse_error_once`). | `config/initializers/json_param_key_transform.rb:3` |
+| Marketing mail delivery failures | Delivered with no rescue; a mail server's refusal reaches the exception log and Honeybadger. The same shape as the reset mail. | `app/models/notification.rb:62` |
+| DEBUG log level in production | `RAILS_LOG_LEVEL=debug` writes SQL binds, every mail in full, and Action Mailer's failed-delivery line with the server's reply. Nothing in this hotfix covers DEBUG. | `config/environments/production.rb:61` |
+| `PUT /sessions/reset_password` | Raises `NoMethodError` for any matching email (`Email` has no `user_id`), before the token is set. S0-A.1 owns the file. | `app/controllers/sessions_controller.rb:181` |
+| Suite-wide test isolation | §G items 1–3 for the whole suite: the suite boots with the real `.env`, untagged examples are unrestricted, and four examples reach real S3. | `spec/support/stripe.rb:5–14` |
+| Integer provider status | The HTTP status of a provider error on the `provider_error` line, to tell a 401 from a 404. Changes §D.6 and E-2. | `lib/auth.rb:70` |
+| Existing order log rows | Rows written before the release hold the inspected exception. | `order_logs.notes` |
+
+## N. Change log
+
+| Version | Date | Change |
+|---|---|---|
+| 1 | 2026-12-17 | Planning document for S0-A.1, S0-A.2 and S0-A.3. |
+| 2 | 2026-12-18 | S0-A.2 implemented. Section M added: scope beyond §D.3 (two more mailer raises, the order-log message, delivery failures at two call sites), the messages as built, §G items 1–3 not met and what was substituted, the base departing from §H.2, §D.5's 422 corrected, and nine follow-ups. Sections A–L are unchanged. |
