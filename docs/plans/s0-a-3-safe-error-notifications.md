@@ -479,7 +479,7 @@ count 1 "Task timed out"
   - **A metric filter and alarm on `downstream_client_error`.** S0-A §H's monitoring table lists the archiver's category counts as "proposed application logs" and nothing reads them; after this slice that line is the only signal of a wrong service token.
 - `docs/architecture/s0-a-security-hotfixes-codebase-notes.md`: the S0-A.3 section.
 - `docs/architecture/reviews/<date>-slice-s0-a-3-insgt-order-archiver.md`.
-- The release record, when Dan has released, as §16 of this file.
+- The release record, when Dan has released, as §17 of this file.
 
 ## 11. Risks
 

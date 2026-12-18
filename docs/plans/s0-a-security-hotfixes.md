@@ -1,6 +1,6 @@
 # S0-A — Emergency Security Hotfixes — Implementation Plan
 
-**Date:** 2026-12-17. **Version:** 3 (2026-12-18; amendments in section M, change log in section N). **Status:** S0-A.2 released on `insgtapi` (the record is in `docs/plans/s0-a-2-auth-logging.md`). S0-A.1 released on `insgtapi` as v695, `f1ff654e` (the record is §16 of `docs/plans/s0-a-1-master-password-guard.md`). S0-A.3 is as planned in version 1.
+**Date:** 2026-12-17. **Version:** 4 (2026-12-18; amendments in section M, change log in section N). **Status:** S0-A.2 released on `insgtapi` (the record is in `docs/plans/s0-a-2-auth-logging.md`). S0-A.1 released on `insgtapi` as v695, `f1ff654e` (the record is §16 of `docs/plans/s0-a-1-master-password-guard.md`). S0-A.3 is implemented on `fix/s0-a-3-safe-error-notifications` in insgt-order-archiver and is not merged or released (section M.13 onward; the plan is `docs/plans/s0-a-3-safe-error-notifications.md`).
 
 This document is the sole new deliverable. No application source, existing tests, dependencies, migrations, environment configuration, infrastructure, AWS resources, branches, commits, or deployments were changed. No application tests, production probes, Lambda invocations, email/SMS sends, customer-account access, or historical-log/mailbox investigations were performed.
 
@@ -903,6 +903,90 @@ None is done. They join M.6's table.
 | Response time tells no-user from wrong-password | BCrypt runs only when a user was found. True before and after. | `app/controllers/sessions_controller.rb:95` |
 | Cypress keeps the master value in its command log | insgt-ops types it without `log: false` at `cypress/e2e/sign-in-email.cy.ts:44`, `marketing-sources/marketing-sources-list.cy.ts:12`, `sales-person.cy.ts:16` and `cypress/support/commands.ts:127`. The value comes from the environment (`cypress.config.ts:10`, `:101`), never a committed literal. Video and screenshots are off, nothing is recorded to Cypress Cloud, there is no CI, and no artifact directory is tracked. Whether insgt-app and insgt-photographers type the same value was not established. The facts are in the slice plan §10. | insgt-ops `cypress/` |
 
+## M (continued). Version 4 amendments — S0-A.3 as implemented
+
+The slice plan is `docs/plans/s0-a-3-safe-error-notifications.md`; its decision numbers (D1–D18), probe lines (P01–P23) and boundary cases (B1–B51) are cited here. The `file:line` map is `docs/architecture/s0-a-security-hotfixes-codebase-notes.md`. The text of sections E, F, G and H above is version 1 and is left as written; where this section disagrees with it, this section is what was built. Nothing here is merged or released: the release checks are the plan's §9 and are the owner's.
+
+### M.13 Current behavior, measured (amends §E.1)
+
+§E.1's table was read from source. It was measured at `98167ec0` with an offline probe (plan §1.3). What the measurement adds or corrects:
+
+| Request | Measured before | After |
+|---|---|---|
+| Manifest API answers 400, 401, 403, 404, 422 or 429 | 500 with the upstream's status text; **two mails**, the first holding the caller's `Authorization` value, cookie, body and query, the second a stack | 500 `Could not get resources`; no mail; one `downstream_client_error` log line |
+| Manifest API answers 5xx with a message | 500 with **the API's message in the body**; two mails | 500 `Could not get resources`; one mail of six fields at most |
+| Network error | 500 with the resolver's message, hostname included; two mails | the same 500; one mail |
+| Body is not JSON | 400 `Invalid params: <parser message>`, **the body echoed** | 400 `Invalid params` |
+| Body is JSON `null`; `event` undefined | 400 with a `TypeError`'s text | 400 `Missing order id parameter`; 400 `Missing required parameters` |
+| `Upload#done` rejects | 400 `Error uploading to S3: <message>`, a signed URL included when the message holds one; one mail holding it | 400 `Error uploading to S3`; one mail |
+| SendGrid rejects | the provider's response body on the console, once per mail | one `notification_failed` line |
+| The SSM read rejects | **two unhandled rejections** per failure | one `notification_failed` line; none |
+| A source object fails to read; an unsupported file type | **the handler never returns** | unchanged (M.14, M.19) |
+
+**What the unhandled rejection can cost.** Lambda's Node runtime treats an unhandled rejection as fatal, and because the base's sends were not awaited it can surface in the next invocation on the same environment (AWS sources, per the owner; not tested on `nodejs22.x`). The plan's §9 row 6 counts `UnhandledPromiseRejection` before and after the release.
+
+**The ops caller.** §E.1's "Ops direct call" is two screens, the raw-photos page and the daily-tasks dashboard, both through `RawPhotoService#downloadZipUrl`. They send a user's JWT where the manifest endpoint wants the service token, so by source the call is always refused (M.19).
+
+### M.14 The stream-failure row (amends §E.5)
+
+§E.5 has a row "Upload/stream/archive failure handled by upload catch: 400, one notification". That holds only for a failure the upload catch can see: a rejected `Upload#done`, or a listener that fired while the upload still settled. **A failed source read or an unsupported file type does not reach the catch at all**: nothing ends the stream the upload is reading, and the handler never returns (measured with the real `archiver` and a stub upload; with the real `Upload` it is inferred). The hotfix does not change this (plan D12). An invocation that hangs mails nobody, before and after.
+
+A related case the hotfix also leaves: when a listener fires and the upload still settles, the caller gets the 400, but the object is already stored under the manifest's version, so the next request for it is answered 200 with that archive.
+
+### M.15 The diagnostic and the responses as built (amends §E.5, §E.6)
+
+- **The diagnostic** has these keys, in this order, each named and checked in `buildDiagnostic`: `operation`, `category`, `httpStatus` (only the number 400 or 500; any other value is omitted), `downstreamStatus` (only an integer 100–599), `invocationId` (only a UUID-shaped string), `timestamp`. An operation or category outside the lists is written as `unknown` (D2, D3).
+- **Operations:** `parse_request`, `get_resources`, `select_files`, `upload_archive`, `handler`, `send_notification`. **Categories:** `invalid_request`, `no_files`, `no_confirmed_files`, `downstream_client_error`, `downstream_server_error`, `downstream_unreachable`, `upload_failed`, `internal_error`, `notification_failed`, `notification_skipped`.
+- **Never mailed:** `invalid_request`, `no_files`, `no_confirmed_files`, `downstream_client_error`. Everything else mails once (D4). The 400 of an upload failure is operational and mails.
+- **Classification** is by `instanceof` a module-private error class that `getResources` and the upload path throw; any other thrown value is `handler` / `internal_error`, whatever properties it carries (D5).
+- **Response literals:** 500 `Could not get resources`, 500 `Internal server error`, 400 `Error uploading to S3`, 400 `Invalid params`, and the four messages that already were fixed. **A seventh, `Unknown error`,** is what `renderErrorPage` answers for any message outside its list of six. No request reaches it; it is the second layer that holds if a later edit passes an error's text (D6). The `stack` key is gone in every environment.
+- **Parsing:** a body that is not a nonempty string is refused; a body that parses to anything but an object with an `orderId` is `Missing order id parameter`; `getParams` returns a new object holding only `orderId`, `size` and `bundle` (D7).
+- **Log lines.** One JSON line per failed invocation, written before the notification: `console.log` for an expected failure, `console.error` otherwise. A second `console.error` line only when the notification failed or was skipped. Validation failures and the two no-files answers gained a line they did not have (D8).
+- **The mail** has exactly `to`, `from`, `subject`, `text`; `text` is the diagnostic as indented JSON (D9).
+- **`archive.finalize()`'s promise is observed.** It rejects with the archive module's own error, which the base left as an unhandled rejection; the handler now catches it and keeps only the fact (D12).
+
+### M.16 Notification budgets as built (amends §E.6 step 7)
+
+- **`AbortSignal.timeout` is not used.** Its timer does not keep the event loop alive. The owner's measurement on Node 22.23.5, with a wait that holds nothing open: the process exited at 2 ms with the abort never fired; an `AbortController` on its own timer fired at 1,004 ms. The handler uses its own timer, cleared in a `finally` (D10).
+- **The SSM client is built with `maxAttempts: 1`.** §E.6 says the signal "must bound SDK retries as well"; it does not, because the SDK's wait between retries ignores the signal (3,763 ms to settle after one throttled answer, measured by the plan review). The client has no other user.
+- **The SendGrid timeout bounds only the time to response headers.** `setTimeout(1000)` is kept, and the send also has an abort deadline of its own, 1000 ms, set as a request default of the SendGrid client before every send. Without it a response body that trickled in held the invocation for 3.2 s and more, and one that never arrived was never settled (found by the adversarial review; plan B51). This is a mechanism §E.6 does not name.
+- Skipped under 2500 ms remaining; attempted when the context cannot say how much remains.
+
+### M.17 Tests and isolation (amends §E.9, §G; items 1–3 were not met)
+
+- **The loader is `vm.compileFunction` in the test process's own context**, not §E.9's fresh `node:vm` context: a new context has its own `Error`, `Promise` and `Buffer`, and streams and `instanceof` then need shims. It is dependency injection, as §E.9 already says of the VM (D1).
+- **§G items 1–3 were not met**, as for S0-A.1 and S0-A.2. What stands in: the repo has no `.env` and loads none; the handler sees a synthetic `process.env`; the loader throws on any import it was not given; `net.Socket.prototype.connect`, `dns.lookup` and `dns.promises.lookup` throw for the whole test process, and examples show `fetch` and `https.request` stopped by it (D13). One example swaps the socket guard for a connect that opens nothing; two more show the guard is back afterwards.
+- **The only real egress denial** is the release smoke of plan §9: both test files run in the Lambda image against the unpacked artifact with `--network none`. That run has not happened yet; it is a release gate.
+- **Real timers** throughout; three real-client examples (the locked SSM client over a synthetic transport, the locked SendGrid client against a connect that never opens and against a synthetic socket) wait about a second each (D17).
+- **`buildDiagnostic` and `renderErrorPage` are exported** beside `zip`, for the tests only: their fallbacks cannot be reached through the handler. A fallback is tested or it goes (D18).
+- **§E.9's two red outputs**, the event-mail and SendGrid-log tests failing against the original behavior, were captured as B15's red before U1 and B36's red before U5 (paths in the slice's handoff).
+- `npm test` runs `test/handler.test.cjs`; the package smoke is its own command because it needs the native binding of the machine it runs on (D15).
+
+### M.18 Packaging and release (amends §E.11, §F, §H)
+
+- **Production runs the AWS SDK the `nodejs22.x` runtime provides**, not the 3.957.0 of `node_modules`: the four SDK packages are dev dependencies and the 2026-10-27 artifact holds none. `abortSignal` and `maxAttempts: 1` were read and tested against 3.957.0; the release smoke runs them against the runtime's copy.
+- **The test files ship in the artifact**, as `README.md` already does: `serverless.yml` has no `package` key and the hotfix does not touch that file. They hold only synthetic sentinels and nothing loads them (D14). The release smoke runs from the unpacked artifact because of it.
+- **The release is code-only** (`update-function-code`), decided by the owner. The CloudFormation stack still records the 2026-10-27 artifact, so the next full `sls deploy` must be from a commit that contains this fix, and the checksum is read again after any stack operation. Serverless is pinned at 4.45.0 for the package step; it is not in the lockfile.
+- **The release install keeps `SHARP_IGNORE_GLOBAL_LIBVIPS=1`.**
+- **Whether a dev stage exists is not known from the workspace.** If one does, it gets the release first, for the checksum and bad-request checks only.
+- **§I.2** is not performed by this slice. What the measurement adds: on the Rails path the mailed `Authorization` value is the service token; on the ops path it is an admin's JWT. Any rotation follows the release's bad-request check, since a token rotated while the old code is live is mailed again on the next failed manifest call.
+
+### M.19 Follow-ups recorded by S0-A.3
+
+None is done. They join M.6's and M.12's tables.
+
+| Follow-up | What | Where |
+|---|---|---|
+| The stream-failure hang | A failed source read or an unsupported file type leaves the handler waiting until the Lambda times out. First step: reproduce plan probes P22 and P23 against the real `@aws-sdk/lib-storage` `Upload` over a synthetic transport. Priority: the 90-day `Task timed out` count of plan §9 row 6. It carries the stored-then-served archive of M.14. | insgt-order-archiver `handler.js`, the archive and upload block |
+| A metric filter and alarm on `downstream_client_error` | §H's monitoring table lists the archiver's category counts as proposed logs and nothing reads them. After this slice that line is the only signal of a wrong service token: a 4xx mails nobody and Rails ignores the Lambda's answer. | CloudWatch, the function's log group |
+| The ops ZIP buttons | Two screens post to this Lambda with a user's JWT and by source can never succeed, while the raw archiver has no caller. Rewire or remove, decided once the owner's listing shows whether the raw archiver is deployed. | insgt-ops `raw-photo.service.ts`, `order-raw-photos.component.ts`, `daily-tasks.component.ts` |
+| An unused dev stage | `dev` uses prod's source and ZIP buckets and takes its manifest from a tunnel hostname, and the manifest decides both the objects read and the key written. A deployed dev stage is a public endpoint that reads and writes prod's buckets as directed by whoever answers at that hostname. If one exists and is not in use, remove or disable it. | insgt-order-archiver `serverless.yml`, stage `dev` |
+| `orderId` is interpolated into the manifest URL | Unescaped and untyped: a caller can point the forwarded request at another API path with their own header. | `getResources` |
+| Sibling functions mail or log raw errors | `insgt-import` and `insgt-photographer-uploader` mail error text and stacks; `insgt-resource-downloader` (HTTP) logs a provider response body. | `functions/` |
+| `insgt-raw-archiver` reflects error text | HTTP, no authorizer, `nodejs14.x`; answers 400 with `error.message` and forwards `Authorization`. No mail leaves it. Whether it is deployed is not known. | `functions/insgt-raw-archiver/handler.js` |
+| Two READMEs name one dev endpoint | The order archiver's and the raw archiver's READMEs give the same dev API id; ops' dev environment names a third. | the two READMEs, insgt-ops `environment.ts` |
+| Test files in the Lambda artifact | Harmless, and removable with a `package.patterns` entry the next time `serverless.yml` is deployed in full. | insgt-order-archiver `serverless.yml` |
+
 ## N. Change log
 
 | Version | Date | Change |
@@ -910,3 +994,4 @@ None is done. They join M.6's table.
 | 1 | 2026-12-17 | Planning document for S0-A.1, S0-A.2 and S0-A.3. |
 | 2 | 2026-12-18 | S0-A.2 implemented. Section M added: scope beyond §D.3 (two more mailer raises, the order-log message, delivery failures at two call sites), the messages as built, §G items 1–3 not met and what was substituted, the base departing from §H.2, §D.5's 422 corrected, and nine follow-ups. Sections A–L are unchanged. |
 | 3 | 2026-12-18 | S0-A.1 implemented. M.7–M.12 added: the guard order as built, with a NUL in the password refused before the query (amends §C.4); §C.5's matrix measured; a second accepted change to a succeeding request (§C.8); the absent variable tested as a stub returning nil (§C.9, §G); the owner's statement on v692 and the release checks as run (§C.12, §H); four follow-ups. |
+| 4 | 2026-12-18 | S0-A.3 implemented, not released. M.13–M.19 added: §E.1's table measured, with the cost of the unhandled rejection; §E.5's stream-failure row corrected (a stream failure never reaches the upload catch); the diagnostic, the response literals and the log lines as built, a seventh literal included (§E.6); the notification budgets, where `AbortSignal.timeout` and the SDK's retries did not do what §E.6 step 7 assumes and the SendGrid timeout needed a second deadline; the loader and §G items 1–3 not met (§E.9, §G); the runtime's SDK, the tests in the artifact and the code-only release (§E.11, §F, §H); nine follow-ups. |
