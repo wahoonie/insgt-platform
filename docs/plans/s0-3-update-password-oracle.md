@@ -407,3 +407,135 @@ Checks 4–7 of the brief returned no findings. Not remeasured by the reviewer: 
 - 2026-12-18 — plan gate: T1 accepted; B28 added with its deliberate break and its stop.
 - 2026-12-18 — counts corrected: §4 held 28 cases, not 29 (B25 was a numbering slip, never a case); with B28 it holds 29, and §5 has 41 rows.
 - 2026-12-18 — §3: U2 names NUL-holding input; U3 names four examples.
+- 2026-12-18 — U5 addition written as §16. Not approved; no U5 code before the engineer approves it.
+
+---
+
+## 16. U5 — delete `PUT /sessions/reset_password` (addition; awaiting approval)
+
+**Status:** written 2026-12-18 on the engineer's decision of Q5, option (a). U1–U4 do not depend on it. No U5 code is written until this section is approved; the changes to existing specs in §16.3 are proposals until then. Plan review: §16.8.
+
+Read at insgt-api `f1ff654e`. Lines in `sessions_controller.rb` are that revision's; U1–U4 do not edit the file, so they hold at U5.
+
+### 16.1 References, whole workspace
+
+`git grep -n -I reset_password` in every repo under `apps/`, `lib/` and `functions/` (insgt-site-sls among them), with the model, mailer, `reset_password_url` and `update_password` names filtered out:
+
+| Repo | References to the sessions route or action |
+|---|---|
+| insgt-api | `config/routes.rb:321`; `app/controllers/sessions_controller.rb` (16.2); `app/controllers/users_controller.rb:2–3` (a comment); two spec files (16.3) |
+| insgt-app, insgt-ops, insgt-photographers | none. Each has two `'reset_password'` strings (`sessions/store/session.service.ts`, `users/store/user.service.ts`); all six set the URL to `users` first (§1.6 item 1). |
+| insgt-disclosure-gallery, insgt-galleries, insgt-virtual-tour, `lib/insgt-ui` | 0 matches |
+| `functions/insgt-import`, `insgt-order-archiver`, `insgt-photographer-uploader`, `insgt-raw-archiver`, `insgt-resource-downloader`, `insgt-site-sls` | 0 matches |
+
+Nothing but the controller, the route, specs and docs references it. Docs that name it: this plan, `s0-a-security-hotfixes.md`, `s0-a-1-master-password-guard.md`, `s0-a-2-auth-logging.md`, the S0-A codebase notes, and `reviews/2026-12-18-slice-s0-a-1-insgt-api.md`. They are history and are not rewritten; 16.7 adds dated lines.
+
+### 16.2 What goes and what stays
+
+| Location | What it is | U5 |
+|---|---|---|
+| `config/routes.rb:321` | `put 'reset_password'` in the `sessions` collection | **goes** |
+| `sessions_controller.rb:29–30` | `rate_limit … only: :reset_password, scope: 'password-reset'` | **goes** (a limit on an action that no longer exists) |
+| `:39–41` | `before_action only: %i[reset_password] { require_session_params :password, :username }` | **goes** |
+| `:128–140` | the action and the three comment lines above it | **goes** |
+| `:223–231` | private `find_reset_password_user` (called only at `:133`) | **goes** |
+| `:233–235` | private `reset_password_params` (called only at `:225`) | **goes** |
+| `:248–258`, `:260–262` | `require_session_params`, `render_missing_param` | **stay**: `verify` and `check_verify` use them (`:32–37`) |
+| `:17–21` | `VERIFY_LIMIT` … `RESET_PASSWORD_LIMIT`, `RATE_LIMIT_WINDOW` | **stay**, unmoved: `UsersController` (`users_controller.rb:4`) and the specs read them |
+| `:14–16` | the comment's sentence "reset_password shares one count with UsersController's, the copy the apps call, so the two routes cannot be used to double the allowance" | the comment block stays where it is. **This one sentence becomes untrue.** Proposed: reword it to say the number is read by `UsersController#reset_password`, the only sender. Nothing else in the block changes. The engineer's to approve with this section. |
+| `users_controller.rb:2–3` | "The count is shared with SessionsController#reset_password, which owns the numbers and the reasoning." | reworded the same way: `SessionsController` owns the numbers; there is no second route. |
+| `users_controller.rb:4–6` | the users limit, `scope: 'password-reset'` | **stays as it is**, scope included, so the Redis key (`rate-limit:password-reset:<ip>`) does not change at deploy |
+| `sessions#create` and every other action | — | not touched |
+
+### 16.3 Existing specs that reference the route (proposals until approved)
+
+| File and line | What it is | Becomes |
+|---|---|---|
+| `spec/requests/password_rate_limit_spec.rb:43–51` | example "counts both reset_password routes together": fills the users limit, then expects 429 from `PUT /sessions/reset_password` | **deleted.** There is one route. What it guarded, that a second path cannot double the allowance, is pinned from the other side by B31. |
+| `spec/requests/reset_mail_delivery_failure_spec.rb:127–129` | a comment: "PUT /sessions/reset_password is not here because it never reaches the mail: …" | the comment is removed; no example changes. (The `describe` text two lines below is already reworded by U2, §4.) |
+
+No other spec names the route (`git grep -n "sessions/reset_password" -- spec` → the two files above).
+
+### 16.4 After U5, by case
+
+Reasoned before the code exists. The 404 body is Rails' exceptions app, the renderer S0-A.2 measured for a 500 (`{"status":500,"error":"Internal Server Error"}`, `reset_mail_delivery_failure_spec.rb:20`). **For a request that asks for JSON** (`Accept: application/json`) and with exceptions rendered as production renders them, a 404 is expected to be `{"status":404,"error":"Not Found"}`. Two conditions, from plan review R2-P1: the removed route took `format: 'json'` from the `resources` defaults, so without an `Accept` header the exceptions app answers in whatever format the request negotiates; and under the test defaults (`config/environments/test.rb:33`, detailed exceptions on) the body also carries `exception` and `traces`, while today's `NoMethodError` is raised to the example and not rendered. The specs therefore run inside `rendering_exceptions_as_production_does` with `as: :json`, and end with `expect_exception_rendering_restored` (`spec/support/diagnostic_capture.rb:60–79`). The body never depends on the address in any format, because no application code runs. The first green run measures the body; if it differs, that is reported, not adjusted silently.
+
+| Request to `PUT /sessions/reset_password` | Today | After U5 |
+|---|---|---|
+| Matching address, with `session[password]` and `session[username]` | 500 | 404, the body above |
+| Non-matching address, the same | 200 `{}` after a sleep | 404, the same body |
+| Without the two session parameters | 400 `Missing required parameter` | 404, the same body |
+| The 11th in ten minutes | 429 | 404, the same body |
+
+No controller runs, so nothing is counted, slept on, looked up, set or sent.
+
+### 16.5 Boundary cases, coverage, commit, files
+
+New file `spec/requests/sessions_reset_password_removed_spec.rb`.
+
+| # | Case | Expectation |
+|---|---|---|
+| B29 | `PUT /sessions/reset_password` with both session parameters and the address of a user who holds a live link (`reset_token` and a fresh `reset_at`) | 404; body as 16.4; `reset_token` and `reset_at` unchanged; mailer not called |
+| B30 | The same with an address nobody has | status and body equal to B29's, byte for byte |
+| B31 | `RESET_PASSWORD_LIMIT` requests to the removed path from one IP, then `PUT /users/reset_password` from that IP | the users route answers 200: the removed path uses none of the sender's allowance |
+| B33 | In `password_rate_limit_spec.rb`: the store is seeded with the literal key `rate-limit:password-reset:203.0.113.10` at `10`, unexpired; then `PUT /users/reset_password` from that IP | 429. The sender's counter keeps the key old dynos write during the deploy overlap (16.2). |
+| B34 | `PUT /sessions/reset_password` without the two session parameters | status and body equal to B29's |
+| B35 | The 11th request to the removed path from one IP within ten minutes | status and body equal to B29's |
+| B32 | The route set and the controller | `Rails.application.routes.recognize_path('/sessions/reset_password', method: :put)` raises `ActionController::RoutingError`; `SessionsController.action_methods` does not include `reset_password`; `POST /sessions`, `/sessions/verify` and `/sessions/check_verify` are still recognized |
+
+Red before the change: B29 is 500 and B30 is 200 (the oracle, measured for the first time over HTTP here); B32 fails on both assertions. Deliberate breaks after green: restore the route line alone → B32 red on the route (and B29 still 404, through `ActionNotFound`, which is why B32 exists); restore the action, its helpers and the route → B29 and B30 red, B34 red (400) and B35 red (429). B33: change the users limit's `scope:` to another string → red; remove it → red (the key then takes the controller path). All request examples here use `as: :json` inside `rendering_exceptions_as_production_does`.
+
+Coverage rows added to §5:
+
+| Row | Requirement | Proof |
+|---|---|---|
+| S6 | `PUT /sessions/reset_password` and its action are removed; a matching and a non-matching address get the same status and body from that path | spec — `sessions_reset_password_removed_spec.rb` B29, B30, B32, B34, B35 |
+| A8 | Nothing else that the sessions controller serves moved | spec — B32's recognized routes; `sessions_create_spec.rb`, `sessions_verify_spec.rb`, `sessions_authentication_compatibility_spec.rb`, `sessions_logging_spec.rb` unchanged and green in the touched-area run |
+| B29–B32, B34, B35 | as above | spec — the new file |
+| B33 | as above | spec — `password_rate_limit_spec.rb` |
+
+Counts with U5: 6 Scope items, 8 Acceptance lines, 36 boundary cases (the 29 of §5 and B29–B35); 50 rows.
+
+Commit, last on the branch, after U4:
+
+5. `fix: remove the unused sessions reset_password route` (U5) — body: a matching address answered 500 and any other 200, and no client calls it.
+
+Files added to §7: `config/routes.rb`, `app/controllers/sessions_controller.rb`; `users_controller.rb` is already there. Specs: one new, two changed as 16.3.
+
+Touched-area suite for U5: the new file, `password_rate_limit_spec.rb`, `reset_mail_delivery_failure_spec.rb`, and the four `sessions_*` request specs.
+
+### 16.6 Release
+
+- **Deploy.** No ordering: no client calls the route. While old and new dynos overlap, the path answers as today on one and 404 on the other.
+- **Before the release, to see whether anything still calls it.** Production's lograge line for the route carries `method=PUT path=/sessions/reset_password controller=SessionsController action=reset_password status=<200|400|429|500>`. Search the log drain for `action=reset_password controller=SessionsController` (or `path=/sessions/reset_password`) over the retention window. Zero lines means no caller in that window. The Heroku router line (`path="/sessions/reset_password"`) shows the same requests with the client's address in `fwd=`. Field names are lograge's defaults, not read from a production line (§13).
+- **After the release.** lograge writes nothing for the path, since no controller runs. A call shows as the router line with `status=404` and as Rails' `ActionController::RoutingError (No route matches [PUT] "/sessions/reset_password")`.
+- **§9, step 8 (added).** `PUT /sessions/reset_password` with `{"password":"x","username":"x","user":{"email":"<the engineer's own address>"}}` and the headers `Content-Type: application/json` and `Accept: application/json`, then with an address nobody has → 404 both times, body `{"status":404,"error":"Not Found"}` both times; no mail arrives; a link requested beforehand still works.
+- **Rollback.** Revert the commit; the route returns with its oracle.
+
+### 16.7 Write-back, added to §10
+
+- `s0-a-2-auth-logging.md` §1.2 row 16, one dated line beneath it: "<date of the U5 commit>: `PUT /sessions/reset_password` was removed by S0.3 U5 (`docs/plans/s0-3-update-password-oracle.md` §16). The `NoMethodError` this row describes no longer exists; the path answers 404."
+- The S0-A codebase notes get the U5 rows with the rest of this slice's section (§10 item 2).
+- The review record (§10 item 4) names the route's removal and the two changed specs.
+
+### 16.8 Plan review of this addition
+
+**Why a round.** The skill runs a second round only when a fix changes the commit sequence. U5 is not a fix, but it adds a commit and removes a route, and this plan is its own design, so nothing reviewed stood behind §16. One round, scoped to §16.
+
+**Run.** Codex `gpt-6-astra`, reasoning effort `max` (session header: `model: gpt-6-astra`, `reasoning effort: max`, `sandbox: danger-full-access`), worktree mode, detached worktree at base `f1ff654e0d3f25c301cb18ee3d9b6406f09526dd`. 2026-12-18 18:17–18:22 UTC, 168,133 tokens, session `01a28a5f-8779-7d60-a931-bb9d5d6dcc28`. Snapshot `/tmp/codex-plan-review-s0-3-u5/plan.md`, sha256 `fb7e6622…a6af` before and after. Read-only verification: worktree clean and at the base; insgt-api HEAD, branch and status unchanged. No blockers; no challenge to a logged decision.
+
+| ID | Severity | Disposition | Change or reason |
+|---|---|---|---|
+| R2-P1 | major | fixed | Verified against `config/environments/test.rb:33` and `spec/support/diagnostic_capture.rb:60–79`: in test the `NoMethodError` is raised, not rendered, and a 404 carries `exception` and `traces`; the removed route also loses its `format: 'json'` default. 16.4 states the conditions, the specs use the production-rendering helper with `as: :json`, and §9 step 8 sends `Accept: application/json`. |
+| R2-P2 | major | fixed | B33 seeds the literal existing key and expects 429 from the users route, so a changed key fails. In `password_rate_limit_spec.rb`, not a contract spec (D9). |
+| R2-P3 | major | fixed | B34 (no session parameters) and B35 (the 11th request) added; B29 now starts from a live link and asserts it is unchanged. |
+
+Checks 1 and 4–7 of the brief returned no findings.
+
+### 16.9 Unverified
+
+- The 404 body (16.4) is reasoned from the 500 body, not measured.
+- That a JSON body satisfies `session[password]` through parameter wrapping (`config/initializers/wrap_parameters.rb:8`) was read, not run; B29's red run shows it (a 400 there instead of a 500 is reported at the stop).
+- Whether Honeybadger ignores `ActionController::RoutingError` here was not checked; a stray caller after the release may raise notices.
+- Whether production still receives calls to the route: the search of 16.6 is the engineer's.
+- 2026-12-18 — plan review of §16, one round (§16.8): R2-P1–P3 fixed; B33–B35 added, B29 extended; counts with U5 are 6 + 8 + 36 = 50.
