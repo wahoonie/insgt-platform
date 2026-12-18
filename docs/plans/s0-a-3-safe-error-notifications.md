@@ -127,7 +127,7 @@ Each is a gap S0-A §E leaves open, or a point where the measurement disagrees w
 | D7 | **A body that parses to something other than an object with an `orderId` is 400 `Missing order id parameter`**; an `event` that is not an object, or a body that is not a nonempty string, is 400 `Missing required parameters`; a Buffer or object body is refused, not coerced (B33). **`getParams` returns a new object holding only `orderId`, `size` and `bundle`**, so no other field of the parsed body travels further. Nothing downstream reads another field, so this has no example of its own; B4, B5 and B6 pin the three values that do travel. | Leaving P07 and P16 as they are: they answer with a `TypeError`'s text. |
 | D8 | **Log lines.** One line per failed invocation, `JSON.stringify(diagnostic)`: `console.log` for an expected failure, `console.error` for the rest. It is written before the notification is attempted. A second line, `console.error`, only when the notification failed or was skipped: `operation: send_notification`, the category, `invocationId`, `timestamp`. Validation failures and the two no-files answers gain a line they do not have today. | One line written after the notification: lost if the invocation dies while mailing. No line for validation failures: S0-A §H's monitoring table wants the category counts. |
 | D9 | **The mail** has exactly `to`, `from`, `subject`, `text`. `text` is `JSON.stringify(diagnostic, null, 2)`, the same object as the log line. `to`, `from` and `subject` are as today. | Keeping `html` with escaping (S0-A §E.4). |
-| D10 | **Notification budgets** as S0-A §E.6 step 7: an `AbortController` aborted by the handler's own 1000 ms timer (cleared in a `finally`), its signal passed to `ssmClient.send(command, { abortSignal })`. Changed in U5 from `AbortSignal.timeout(1000)`, whose timer does not keep the event loop alive: a wait that holds nothing else open could then end the process before the abort fires. Observed by Dan outside the repo, on Node 22.23.5 with a wait that holds nothing open: `AbortSignal.timeout(1000)` let the process exit at 2 ms with the abort never fired; an `AbortController` on its own timer fired at 1,004 ms. Not run here. Then `sgMail.setTimeout(1000)`; skipped when `context.getRemainingTimeInMillis()` is below 2500. When the context has no such function, or it throws or returns a non-number, the notification is attempted. **The SSM client is built with `maxAttempts: 1`**: the SDK's wait between retries ignores the signal (row 16 of §1.2), so the abort alone does not bound the read. The client has no other user. No retry of the send either. | `Promise.race` (S0-A §E.6 step 7 rules it out). Skipping when the remaining time is unknown: a local or test invocation would then never mail. |
+| D10 | **Notification budgets** as S0-A §E.6 step 7: an `AbortController` aborted by the handler's own 1000 ms timer (cleared in a `finally`), its signal passed to `ssmClient.send(command, { abortSignal })`. Changed in U5 from `AbortSignal.timeout(1000)`, whose timer does not keep the event loop alive: a wait that holds nothing else open could then end the process before the abort fires. Observed by Dan outside the repo, on Node 22.23.5 with a wait that holds nothing open: `AbortSignal.timeout(1000)` let the process exit at 2 ms with the abort never fired; an `AbortController` on its own timer fired at 1,004 ms. Not run here. Then `sgMail.setTimeout(1000)`, **and a second deadline of the same kind for the whole send**: 1000 ms, its signal set as a request default of the SendGrid client (`sgMail.client.setDefaultRequest('signal', …)`) before every send, its timer cleared in the same `finally`. The client's timeout stops counting when response headers arrive (the review's round 1 measured 3.24 s against a body that trickled, 3.6 s here), so it alone does not bound the send. The default is set through the client's base options because `mergeData` copies those by reference and would flatten a signal passed any other way (`node_modules/@sendgrid/helpers/helpers/merge-data.js:17–30`). Skipped when `context.getRemainingTimeInMillis()` is below 2500. When the context has no such function, or it throws or returns a non-number, the notification is attempted. **The SSM client is built with `maxAttempts: 1`**: the SDK's wait between retries ignores the signal (row 16 of §1.2), so the abort alone does not bound the read. The client has no other user. No retry of the send either. | `Promise.race` (S0-A §E.6 step 7 rules it out). Skipping when the remaining time is unknown: a local or test invocation would then never mail. |
 | D11 | **Commented dumps removed:** `:43`, `:50`, `:52`, `:57`, `:71`, `:98`, `:104`, `:114`, `:131`, `:138–139`, `:186`, `:201–203`, `:413`: the ones in branches this slice edits. Every other comment stays. | Removing all of them: S0-A §E.6 step 4 says no unrelated cleanup. |
 | D12 | **`archiveError` becomes a boolean** set by the three listeners. `archive.finalize()` gains a `.catch` that sets the same boolean and keeps nothing of the error (row 15 of §1.2). Nothing else in the archive path changes, and the stream-failure hang stays (§12, item 1). The "archive or stream error" case of S0-A §E.9 is tested where the code can reach it: a listener fires and the upload still settles (B29, B30). | Ending the upload stream on a failure: that is a change to archive behavior, which S0-A §E.3 excludes. |
 | D13 | **Test isolation.** S0-A §G items 1–3 (a disposable checkout, a dedicated database, egress denied at the container) are not met, as for S0-A.1 and S0-A.2. What stands in: the repo has no `.env` and loads none; the handler sees a synthetic `process.env` object; the loader throws on any import it was not given; and the test helper replaces `net.Socket.prototype.connect` and `dns.lookup` with functions that throw, for the whole test process. The handler shares the test process's globals (D1), so `globalThis.fetch` is in its reach with no `require`: the socket guard is what stops it. B12 proves each, `fetch` and `https.request` included. Accepted at the plan gate: §G is amended, not met. The one run with egress really denied is §9's `--network none` container. | Egress denial at the container: a change to the dev container, not to this slice. |
@@ -223,6 +223,7 @@ S0-A has no contract spec and this slice adds none: the invariants are the handl
 | B47 | `buildDiagnostic` given an operation and a category outside D3's lists, each a sentinel. Then an `httpStatus` of 400 and 500; of `200`, `404`, `502`, `'500'`, `500.5`, `NaN`, a sentinel string, an object, an array, `null`, `undefined` | both written as `unknown`; no sentinel. 400 and 500 kept; no `httpStatus` key for the rest. | new | U1; the `httpStatus` example U8 |
 | B48 | the send rejects with a timeout-shaped error (`code: 'ECONNABORTED'`, a sentinel in its message and `config`) | as B36 | reasoned | U5 |
 | B49 | the real locked `@sendgrid/mail` 7.7.0, a synthetic key from the SSM stub, and for this one example the socket guard swapped for a `connect` that returns without opening anything | the send rejects within 1500 ms; the handler logs `notification_failed`; the response is unchanged; no sentinel. In `test/archive-package.test.cjs`. | Dan's measurement outside the repo: `ECONNABORTED` at about 1,025 ms with `setTimeout(1000)` on Node 22. With no `setTimeout` (the base) it does not settle. Not run here. Afterwards, and when the swapped example itself fails, `net.connect` throws the guard's error again: B45 fails closed only while the guard is in place. | U5; the guard examples U8 |
+| B51 | the send never settles on its own (stub); the real locked `@sendgrid/mail` over a synthetic socket that answers with headers at once and then delivers the body a byte every 400 ms, or never | the send is aborted by a signal of its own, not the parameter read's; the handler returns within 1500 ms; `notification_failed`; the response unchanged; no sentinel. A notification that is sent leaves no timer running. Real-client examples in `test/archive-package.test.cjs`. | 3.24 s (the review's measurement at `ac283c5`); with a body that never arrives the send does not settle at all (seen in the break run) | review fix |
 | B50 | `renderErrorPage` given each of the six messages; then an unlisted string, a string that starts with a listed one, an `Error`, an object with `message`, an array holding a listed message, an object whose `toString` returns one, `undefined`, `null`, `Internal server error` | the six: 400 with that message. Everything else: 400 `{error: 'Unknown error'}` with the CORS header; no sentinel | new (verification gate) | U8 |
 
 ### Red, and the deliberate break, per unit
@@ -239,9 +240,10 @@ Each "red" is at the state of the commit before the unit.
 | U4 | B31: the body echoed. B32, B33: the `TypeError` text. B34: no line. | Restore `'Invalid params: ' + error.message` and pass `renderErrorPage`'s argument through → B31 red with the echo. Restore the message alone → B31 red, answering `Unknown error` (the extra run, `u4-allowlist`: the list of D6 held). Remove the object check → B32 red. |
 | U5 | B35: resolves before the send. B36: the provider body on the console. B37, B42: unhandled rejections. B38: no signal, so the example times out at its 3 s limit. B39: no `setTimeout`. B40: attempted at 2499. B44: no `maxAttempts`. B45, B49, as seen: the handler returned before the read or the send had settled (B49 after 7 ms), because nothing awaited the notification; the three transport calls showed in the `maxAttempts` break. | Drop the `await` → B35 red. Restore `:445` → B36 red. Move the SSM read out of the `try` → B37, B42 red. Drop `abortSignal` → B38 red. `2500` to `0` → B40 red. Drop `maxAttempts` → B44, B45 red. Drop `sgMail.setTimeout` → B39, B49 red. |
 | U8 | B50: `renderErrorPage is not a function`. The guard examples and B47's `httpStatus` example pin behavior that already existed, so their red is the break. | Pass the argument through → B50 red. Empty the helper's `finally` → both guard examples red. Restore the guard only on success → the failing-example one red. Accept any defined `httpStatus` → B47 red. Accept any integer 100–599 → B47 red. |
+| Review fix | B51, handler file: the send was given no signal and the example ran to its limit. B51, package file: `returned after 3642 ms`. B39: no `setDefaultRequest` call. | Drop the signal → B39, B51 red (the body that never arrives then never settles). Give the send the parameter read's signal → B51 red. Leave the send's timer uncleared → B51's timer example red. |
 | U6, U7 | no behavior; the suite stays green | — |
 
-30 break runs in all: 24 planned before the gate, `u4-allowlist`, and U8's five. Each run's output is `evidence/break-<unit>-<name>.txt` in the run record's directory.
+33 break runs in all: 24 planned before the gate, `u4-allowlist`, U8's five, and three for the review fix. Each run's output is `evidence/break-<unit>-<name>.txt` in the run record's directory.
 
 S0-A §E.9 asks that the event-mail and SendGrid-log tests be shown failing against the original handler. Those are B15's red in U1 and B36's red in U5; their output goes to the evidence directory.
 
@@ -249,7 +251,7 @@ S0-A §E.9 asks that the event-mail and SendGrid-log tests be shown failing agai
 
 ## 5. Coverage table
 
-8 Scope items, 9 Acceptance lines, 50 boundary cases: 67 rows. B44–B48 came from the plan review, B49 from the plan gate, B50 from the verification gate. Scope is S0-A §E.6 steps 1–8; Acceptance is §E.14, one line per clause. The repo has no existing test, so the skill's "existing specs unchanged" has nothing to hold.
+8 Scope items, 9 Acceptance lines, 51 boundary cases: 68 rows. B44–B48 came from the plan review, B49 from the plan gate, B50 from the verification gate, B51 from the adversarial review. Scope is S0-A §E.6 steps 1–8; Acceptance is §E.14, one line per clause. The repo has no existing test, so the skill's "existing specs unchanged" has nothing to hold.
 
 | Row | Requirement | Proof |
 |---|---|---|
@@ -259,7 +261,7 @@ S0-A §E.9 asks that the event-mail and SendGrid-log tests be shown failing agai
 | S4 | Upload and outer catches build one safe diagnostic; stream listeners build no output string; the commented dumps of the touched branches are gone | spec — B20, B28–B30, B46; check — `grep -n -F "console.error('!!!" handler.js` prints only lines inside `getFilePassThroughStream` and `getWatermarkBuffer`. Rule: a deleted comment has no behavior to test. |
 | S5 | `renderErrorPage` takes fixed messages only; the parse failure is a literal; statuses and shape preserved | spec — B7, B8, B10, B31–B33, B50 |
 | S6 | The notification is awaited, inside one failure boundary, text only, no event-derived field | spec — B15, B35–B37 |
-| S7 | Budgets: 1000 ms SSM abort, 1000 ms SendGrid timeout, skipped under 2500 ms, no retry | spec — B38–B40, B44, B45, B48, B49 |
+| S7 | Budgets: 1000 ms SSM abort, 1000 ms SendGrid timeout, skipped under 2500 ms, no retry | spec — B38–B40, B44, B45, B48, B49, B51 |
 | S8 | A notification failure logs `notification_failed` and leaves the response alone; `:445` is gone; the cold-start line stays | spec — B11, B36, B37, B41 |
 | A1 | Successful archives and the status and key contracts are intact | spec — B1–B11; `test/archive-package.test.cjs`, B13, B14 |
 | A2 | No sentinel in mail, log or error response | spec — B15–B17, B20, B28–B31, B36, B37 |
@@ -270,7 +272,7 @@ S0-A §E.9 asks that the event-mail and SendGrid-log tests be shown failing agai
 | A7 | Local tests make no external call | spec — B12 |
 | A8 | The deployed artifact and target are attested before remediation is claimed | check — §9 rows 1–4. Rule: the post-deploy verification. Dan's, on the Mac. |
 | A9 | No infrastructure, dependency-version or authorization change | spec — B6, for authorization: the forwarding is asserted at the base and after every unit. check, for the rest — `git diff --name-only <base>..HEAD` prints exactly the six paths of §7; `git diff <base>..HEAD -- package.json` shows the one `scripts.test` line. Rule: a manifest is a diff, not a behavior. |
-| B1–B50 | as §4 | spec — `test/handler.test.cjs`, but B13, B14, B45 and B49 in `test/archive-package.test.cjs` |
+| B1–B51 | as §4 | spec — `test/handler.test.cjs`, but B13, B14, B45, B49 and B51's real-client examples in `test/archive-package.test.cjs` |
 
 ---
 
@@ -294,6 +296,11 @@ After the verification gate:
 11. `test: show the socket guard is back after the SendGrid timeout example` — U8: the B49 guard examples
 12. `docs: write the container smoke as a function that runs in zsh` — U7
 13. `test: pin which httpStatus values reach an archiver diagnostic` — U8: B47's second example
+
+From the adversarial review, round 1:
+
+14. `fix: bound the whole archiver notification send, not only its start` — B51, D10
+15. `docs: keep the libvips override on the release install` — U7
 
 In insgt-platform, on `docs/s0-a-3-safe-error-notifications` cut from `main`: this plan first, then any plan change in its own commit, then the write-back (§10).
 
@@ -327,7 +334,7 @@ Dan's, on the Mac. The session's permissions deny `aws`, and no command below pr
 RELEASE_COMMIT=$(git -C functions/insgt-order-archiver rev-parse main)   # after the merge; run from the platform root
 git -C functions/insgt-order-archiver worktree add --detach /tmp/archiver-release "$RELEASE_COMMIT"
 cd /tmp/archiver-release
-npm ci --os=linux --cpu=x64 --libc=glibc
+SHARP_IGNORE_GLOBAL_LIBVIPS=1 npm ci --os=linux --cpu=x64 --libc=glibc
 npx serverless@4.45.0 package --stage prod --region us-west-1
 unzip -l .serverless/insight-order-archiver.zip | grep -c -E "@aws-sdk|\.env"       # 0
 unzip -l .serverless/insight-order-archiver.zip | grep -c "@img/sharp-linux-x64/"   # at least 1
@@ -335,6 +342,8 @@ unzip -p .serverless/insight-order-archiver.zip handler.js | shasum -a 256      
 git show "$RELEASE_COMMIT":handler.js | shasum -a 256
 openssl dgst -sha256 -binary .serverless/insight-order-archiver.zip | base64        # the CodeSha256 to expect in row 3
 ```
+
+`SHARP_IGNORE_GLOBAL_LIBVIPS=1` is the base README's own flag, dropped by U7 and restored by the review: with a libvips installed on the Mac, `sharp`'s install script builds from source (`node_modules/sharp/install/check.js`), which needs `node-addon-api`, and the lockfile has none.
 
 Serverless is not in the lockfile (`npm ls serverless` is empty; the README installs it globally), so a bare `npx serverless` would resolve to the newest release. `4.45.0` is the version `.serverless/meta.json` records for the 2026-10-27 prod package.
 
@@ -475,7 +484,7 @@ count 1 "Task timed out"
 ## 11. Risks
 
 - **Nothing in this slice has run in Lambda.** The tests stub every cloud client. The SDK in production is the runtime's (row 11 of §1.2); `abortSignal` on `send` is read from 3.957.0's source, not from the runtime's copy. §9 rows 2–5 are what covers it.
-- **A longer error path.** Up to two seconds more before a 500. The gateway's own limit is far above that.
+- **A longer error path.** Up to two seconds more before a 500: one for the parameter read, one for the send, each on its own deadline (D10). The gateway's own limit is far above that.
 - **Quieter failures.** A wrong service token stops mailing (§9's last table). If nobody reads the log lines, a broken customer download is noticed by a customer.
 - **The package smoke proves the arm64 binding in the container** and the x64 one only if §9's `docker` run happens.
 - **The hang stays** (D12). An invocation that hangs mails nobody, before and after.
@@ -541,3 +550,10 @@ Dan's reply approved continuing after two things: settle `Unknown error`, and br
 - **§9** is rewritten so each command runs as written in zsh: `smoke()` in place of `$RUN`; row 0 filtered on `archiver`; no escaped backticks; every command in a fenced block; row 6's before-counts over 90 days or the retention, with the retention read; the ops row of the last table cites row 5a. Dev-first is for rows 1–4 only.
 - **§1.6** gained the stored-then-served archive, the ops ZIP buttons as a defect with its follow-up, and the consequence of a deployed dev stage with its follow-up.
 - **Other decisions made in implementation, for the write-back:** `Promise.resolve()` around `archive.finalize()`, so a `finalize` that returns no promise cannot throw on `.catch`; B45 and B49 were red before U5 because nothing awaited the notification, not for the reasons the plan first gave (§4).
+
+## 16. Changes from the adversarial review, 2026-12-18
+
+Round 1 (Codex, read `ac283c5`) raised two findings; both were verified and fixed. The record is `docs/architecture/reviews/2026-12-18-slice-s0-a-3-insgt-order-archiver.md`.
+
+- **D10, B51:** the SendGrid timeout bounded only the time to response headers. The send has its own abort deadline now. This is a mechanism S0-A §E.6 step 7 does not name; it stays inside that step's purpose and is recorded for the write-back.
+- **§9's build block and the README** carry `SHARP_IGNORE_GLOBAL_LIBVIPS=1` again.
