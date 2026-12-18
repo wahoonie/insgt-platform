@@ -1,6 +1,6 @@
 # S0-A.3 / SEC-07 — Safe archiver error notifications — slice plan
 
-**Date:** 2026-12-18. **Status:** approved at the plan gate on 2026-12-18 with the changes recorded in §12; reviewed once (§14); brought to the code as built after the verification gate of 2026-12-18 (§15).
+**Date:** 2026-12-18. **Status:** approved at the plan gate on 2026-12-18 with the changes recorded in §12; reviewed once (§14); brought to the code as built after the verification gate of 2026-12-18 (§15). **Released to prod on 2026-12-18 (§17).**
 **Repo:** `insgt-order-archiver` (`functions/insgt-order-archiver`; single repo, no caller change). **Branch:** `fix/s0-a-3-safe-error-notifications`, cut from `main` at `98167ec0`.
 **Platform branch:** `docs/s0-a-3-safe-error-notifications` in insgt-platform, for this plan and the write-back.
 **Contract:** `docs/plans/s0-a-security-hotfixes.md` v3, §E (the hotfix), §F (manifest rows for S0-A.3), §G (test rows "3" and the isolation list), §H steps 1, 7–10 (release), §K rows E-3, E-4, O-2. Cited below as "S0-A §…".
@@ -363,7 +363,7 @@ smoke --test /var/task/test/handler.test.cjs
 
 `smoke` is a function, not a variable holding the command: zsh, the Mac's default shell, does not split an unquoted `$RUN` into words. Replacing the entrypoint means `/var/runtime/bootstrap` never runs, and that script is what puts `/var/runtime/node_modules` on `NODE_PATH`; hence the `-e NODE_PATH`. The last line is the one run of the handler tests with egress denied at the container, the only place S0-A §G item 3 is met.
 
-**Release** is S0-A §H.7's code-only `aws lambda update-function-code`, with the target and revision from row 1 (plan gate, item 3).
+**Release** is S0-A §H.7's code-only `aws lambda update-function-code`, with the target and revision from row 1 (plan gate, item 3). *As released, Dan chose a full `serverless deploy` of the checked package instead (§17).*
 
 **Dev first, for rows 1–4 only.** If row 0 finds a dev function, it gets the same archive first (the stage is in the function's configuration, not in the zip; reasoned, not run), and rows 1, 1a, 3 and 4 are run for it with its function name and API id. Row 4 on dev shows the new package loading in Lambda before prod sees it, and needs no tunnel. Dev is not redeployed, and nothing about it is changed, to make a mail arrive.
 
@@ -561,3 +561,31 @@ Round 1 (Codex, read `ac283c5`) raised two findings; both were verified and fixe
 
 - **D10, B51:** the SendGrid timeout bounded only the time to response headers. The send has its own abort deadline now. This is a mechanism S0-A §E.6 step 7 does not name; it stays inside that step's purpose and is recorded for the write-back.
 - **§9's build block and the README** carry `SHARP_IGNORE_GLOBAL_LIBVIPS=1` again.
+
+## 17. Release record, prod, 2026-12-18
+
+From Dan's terminal output and one screenshot, pasted into the session. Times are UTC.
+
+**How it was released.** Not the code-only update of §9: Dan chose a full deploy of the package that had been checked, from a detached worktree at the merge commit, `npx serverless@4.45.0 deploy --stage prod --region us-west-1 --package .serverless`. `serverless.yml` is unchanged since before the 2026-10-27 deploy, so the stack update carried the code and nothing else by source, and the stack now records this package: the two caveats of a code-only release (the next full deploy, a later rollback) do not apply. The deploy printed one warning, older than this slice: the function's 240 s timeout sits behind API Gateway's 29 s.
+
+**The merge.** insgt-order-archiver `main` is `3ebaee1`, `Merge branch 'fix/s0-a-3-safe-error-notifications'`; its tree is `2a93260`'s (`git diff 2a93260 3ebaee1` is empty), the commit the pre-merge smoke ran on. `origin/main` is `3ebaee1`.
+
+| §9 row | Expected | Read |
+|---|---|---|
+| 0, what is deployed | the prod function and the `kagyfmwcia` API; a dev stage if one exists | The API list shows `prod-insight-order-archiver` (`kagyfmwcia`) and `dev-insight-order-archiver` (`jpw4vmyxxi`): a dev stage exists, the ops dev environment names the right id, and this repo's README names the wrong one (`4qz0unbu37`, which is `dev-insight-raw-archiver`). The raw archiver is deployed on both stages (`0uv4shjx5j` prod). The function listing was not pasted. Earlier the same day `serverless dev` reported the dev function as set up by an earlier version of Dev Mode. |
+| 1, the revision before | `hbwhrdgx24eEo+vylsuJYR6uqj8vW5CSt+/wwTVSfAA=`, 2026-10-27, `nodejs22.x`, `x86_64`, no alias | Exactly that: `LastModified` 2026-10-27T15:25:50, `Handler` `handler.zip`, no layers, aliases `[]`. `$LATEST` held the base's handler. |
+| 1a, what the gateway invokes | the unqualified function ARN | `…function:insight-order-archiver-prod-zip/invocations`. No version or alias. |
+| 2, build and smoke from the merge commit | checks as commented; both test files pass | The build ran in `/tmp/archiver-release` at `3ebaee1`; its `CodeSha256` is the one row 3 reads. The listing checks, the runtime's SDK version (3.1105.0) and both test files (9 of 9, 140 of 140) were pasted from the pre-merge run at `2a93260`, the same tree. Whether the smoke lines were run again on this build was not pasted. |
+| 3, the revision after | the build's checksum; the release time | `CodeSha256` `/4dyNEHOpPYGuVew1eczAVUic9t2V7NPafIw3/iySR0=`, equal to the package's; `LastModified` 2026-12-18T17:00:37; `LastUpdateStatus` `Successful`. |
+| 4, the gateway serves the new code | 400 `Invalid params`, no echo | Before: 400, `Invalid params: Unexpected token 'o', "not json" is not valid JSON`. After: 400, `{"error": "Invalid params"}`. |
+| 5, a fresh archive through the Rails path | a new ZIP object later than the release | Dan reports a ZIP tested in production after the release and working. Whether it was built fresh or reused was not established; the listing was not run. |
+| 5a, the ops ZIP button | the same refusal before and after; no mail after | not run |
+| 6, counts before the release | — | Retention: none set (never expires). Over the 90 days to the release: `UnhandledPromiseRejection` 0, `Task timed out` 0. Over the day before: `Bearer` 0. Taken after the release with an end time at `LastModified`. |
+| 6, counts a day after | `Bearer` 0; `notification_failed` 0 or explained; `UnhandledPromiseRejection` 0 | due 2026-12-19 |
+| 7, the mailbox | only six-field JSON mails; none for a 4xx | ongoing |
+
+**What the before-counts say.** No timeout in 90 days: the stream-failure hang has not been observed in production in that window, so its follow-up is not urgent. No `UnhandledPromiseRejection` in 90 days: the cost described in S0-A M.13 has not shown in the logs. Both are counts of log text, not proof of absence.
+
+**Dev.** Not released to: the dev function's state was not read, and nothing about dev was changed. It still runs whatever it was last deployed with, on a public endpoint that uses prod's buckets (§1.6). The remove-or-disable follow-up stands.
+
+**Still open:** rows 5 (fresh build not established), 5a, 6 (day after) and 7; S0-A §I.2's inventory of the mails already in the mailbox, which this release now permits (a rotation no longer gets mailed again).
