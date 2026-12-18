@@ -578,8 +578,8 @@ From Dan's terminal output and one screenshot, pasted into the session. Times ar
 | 2, build and smoke from the merge commit | checks as commented; both test files pass | The build ran in `/tmp/archiver-release` at `3ebaee1`; its `CodeSha256` is the one row 3 reads. The listing checks, the runtime's SDK version (3.1105.0) and both test files (9 of 9, 140 of 140) were pasted from the pre-merge run at `2a93260`, the same tree. Whether the smoke lines were run again on this build was not pasted. |
 | 3, the revision after | the build's checksum; the release time | `CodeSha256` `/4dyNEHOpPYGuVew1eczAVUic9t2V7NPafIw3/iySR0=`, equal to the package's; `LastModified` 2026-12-18T17:00:37; `LastUpdateStatus` `Successful`. |
 | 4, the gateway serves the new code | 400 `Invalid params`, no echo | Before: 400, `Invalid params: Unexpected token 'o', "not json" is not valid JSON`. After: 400, `{"error": "Invalid params"}`. |
-| 5, a fresh archive through the Rails path | a new ZIP object later than the release | Dan reports a ZIP tested in production after the release and working. Whether it was built fresh or reused was not established; the listing was not run. |
-| 5a, the ops ZIP button | the same refusal before and after; no mail after | not run |
+| 5, a fresh archive through the Rails path | a new ZIP object later than the release | Dan reports a ZIP tested in production after the release and working, and confirms it was a fresh archive: `sharp`, `archiver` and the upload ran in the new package. The bucket listing was not run. |
+| 5a, the ops ZIP button | the same refusal before and after; no mail after | Confirmed by Dan on 2026-12-18, after the release. |
 | 6, counts before the release | — | Retention: none set (never expires). Over the 90 days to the release: `UnhandledPromiseRejection` 0, `Task timed out` 0. Over the day before: `Bearer` 0. Taken after the release with an end time at `LastModified`. |
 | 6, counts a day after | `Bearer` 0; `notification_failed` 0 or explained; `UnhandledPromiseRejection` 0 | due 2026-12-19 |
 | 7, the mailbox | only six-field JSON mails; none for a 4xx | ongoing |
@@ -588,4 +588,4 @@ From Dan's terminal output and one screenshot, pasted into the session. Times ar
 
 **Dev.** Not released to: the dev function's state was not read, and nothing about dev was changed. It still runs whatever it was last deployed with, on a public endpoint that uses prod's buckets (§1.6). The remove-or-disable follow-up stands.
 
-**Still open:** rows 5 (fresh build not established), 5a, 6 (day after) and 7; S0-A §I.2's inventory of the mails already in the mailbox, which this release now permits (a rotation no longer gets mailed again).
+**Still open:** rows 6 (day after) and 7; S0-A §I.2's inventory of the mails already in the mailbox, which this release now permits (a rotation no longer gets mailed again).
