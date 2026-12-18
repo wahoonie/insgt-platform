@@ -111,7 +111,7 @@ Lines are insgt-api at `2442aa0f` on `fix/s0-a-1-master-password-guard` (base `f
 
 ## S0-A.3 — safe archiver error notifications
 
-Lines are insgt-order-archiver (`functions/insgt-order-archiver`) at `2a93260a` on `fix/s0-a-3-safe-error-notifications` (base `98167ec0`, `main`). Not merged, not released. The slice plan is `docs/plans/s0-a-3-safe-error-notifications.md`.
+Lines are insgt-order-archiver (`functions/insgt-order-archiver`) at `2a93260a` on `fix/s0-a-3-safe-error-notifications` (base `98167ec0`, `main`), merged to `main` as `3ebaee1` (the same tree) and released to prod on 2026-12-18. The slice plan is `docs/plans/s0-a-3-safe-error-notifications.md`.
 
 ### Production code
 
