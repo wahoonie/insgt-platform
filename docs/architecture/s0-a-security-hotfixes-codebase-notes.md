@@ -111,7 +111,7 @@ Lines are insgt-api at `2442aa0f` on `fix/s0-a-1-master-password-guard` (base `f
 
 ## S0-A.3 — safe archiver error notifications
 
-Lines are insgt-order-archiver (`functions/insgt-order-archiver`) at `57495f87` on `fix/s0-a-3-safe-error-notifications` (base `98167ec0`, `main`). Not merged, not released. The slice plan is `docs/plans/s0-a-3-safe-error-notifications.md`.
+Lines are insgt-order-archiver (`functions/insgt-order-archiver`) at `2a93260a` on `fix/s0-a-3-safe-error-notifications` (base `98167ec0`, `main`). Not merged, not released. The slice plan is `docs/plans/s0-a-3-safe-error-notifications.md`.
 
 ### Production code
 
@@ -123,19 +123,19 @@ Lines are insgt-order-archiver (`functions/insgt-order-archiver`) at `57495f87` 
 | `handler.js:68–70` | The three notification budgets: 1000 ms parameter read, 1000 ms send, skipped under 2500 ms remaining. | S0-A.3 |
 | `handler.js:76` | `ArchiverFailure`: the one error the module throws on purpose. Holds an operation, a category and a validated status; its message is a literal. Not exported. | S0-A.3 |
 | `handler.js:85` | `zip(event, context)`. `context` is read for `awsRequestId` and `getRemainingTimeInMillis()` only. | S0-A.3 |
-| `handler.js:146–174` | `archiveFailed`, a boolean set by the archive, stream and file-stream listeners and by the `.catch` on `archive.finalize()` (`:172`). Nothing of the error is kept. | S0-A.3 |
-| `handler.js:176–184` | The upload catch: `upload_archive` / `upload_failed`, 400 `Error uploading to S3`. | S0-A.3 |
-| `handler.js:187–206` | The outer catch. `instanceof ArchiverFailure` or `handler` / `internal_error`; 500 `Could not get resources` or `Internal server error`. No `stack` key. | S0-A.3 |
-| `handler.js:216` | `buildDiagnostic(fields)`: the allowlist. `httpStatus` only 400 or 500; `downstreamStatus` only an integer 100–599; `invocationId` only a UUID; unlisted operation or category becomes `unknown`. | S0-A.3 |
-| `handler.js:244` | `reportFailure(failure, context)`: logs first, then mails unless the category is expected. Never throws. The only caller of `sendErrorNotification`. | S0-A.3 |
-| `handler.js:262`, `:273` | `remainingTimeInMillis` (an invocation that cannot say has enough) and `logNotificationOutcome`. | S0-A.3 |
-| `handler.js:314–341` | `getResources`. Endpoint, params and `Authorization` forwarding unchanged; its catch reads only the numeric status and throws `ArchiverFailure`. Sends no mail. | S0-A.3 |
-| `handler.js:548`, `:557` | `ERROR_MESSAGES` and `renderErrorPage(message)`: one of six messages, or `Unknown error`. | S0-A.3 |
-| `handler.js:574–620` | `sendErrorNotification(diagnostic, context)`: one `try` around the parameter read, the key check, the SendGrid setup and the send; `text` only. The catch logs a category and reads nothing of the error. | S0-A.3 |
-| `handler.js:604` | The send's own abort signal, set as a request default of the SendGrid client before every send. The client's timeout stops at response headers. | S0-A.3 |
-| `handler.js:625` | `startDeadline(milliseconds)`: an `AbortController` on the handler's own timer, with `clear`. Not `AbortSignal.timeout`. | S0-A.3 |
-| `handler.js:637` | `getParams(event)`: returns `{ params }` (a new `{orderId, size, bundle}`) or `{ error }` holding one of `ERROR_MESSAGES`. | S0-A.3 |
-| `handler.js:662–663` | `buildDiagnostic` and `renderErrorPage` exported, for the tests only. | S0-A.3 |
+| `handler.js:140–166` | `archiveFailed`, a boolean set by the archive, stream and file-stream listeners and by the `.catch` on `archive.finalize()` (`:164`). Nothing of the error is kept. | S0-A.3 |
+| `handler.js:167–175` | The upload catch: `upload_archive` / `upload_failed`, 400 `Error uploading to S3`. | S0-A.3 |
+| `handler.js:177–196` | The outer catch. `instanceof ArchiverFailure` or `handler` / `internal_error`; 500 `Could not get resources` or `Internal server error`. No `stack` key. | S0-A.3 |
+| `handler.js:206` | `buildDiagnostic(fields)`: the allowlist. `httpStatus` only 400 or 500; `downstreamStatus` only an integer 100–599; `invocationId` only a UUID; unlisted operation or category becomes `unknown`. | S0-A.3 |
+| `handler.js:234` | `reportFailure(failure, context)`: logs first, then mails unless the category is expected. Never throws. The only caller of `sendErrorNotification`. | S0-A.3 |
+| `handler.js:252`, `:263` | `remainingTimeInMillis` (an invocation that cannot say has enough) and `logNotificationOutcome`. | S0-A.3 |
+| `handler.js:304–331` | `getResources`. Endpoint, params and `Authorization` forwarding unchanged; its catch reads only the numeric status and throws `ArchiverFailure`. Sends no mail. | S0-A.3 |
+| `handler.js:531`, `:540` | `ERROR_MESSAGES` and `renderErrorPage(message)`: one of six messages, or `Unknown error`. | S0-A.3 |
+| `handler.js:557–603` | `sendErrorNotification(diagnostic, context)`: one `try` around the parameter read, the key check, the SendGrid setup and the send; `text` only. The catch logs a category and reads nothing of the error. | S0-A.3 |
+| `handler.js:587` | The send's own abort signal, set as a request default of the SendGrid client before every send. The client's timeout stops at response headers. | S0-A.3 |
+| `handler.js:608` | `startDeadline(milliseconds)`: an `AbortController` on the handler's own timer, with `clear`. Not `AbortSignal.timeout`. | S0-A.3 |
+| `handler.js:620` | `getParams(event)`: returns `{ params }` (a new `{orderId, size, bundle}`) or `{ error }` holding one of `ERROR_MESSAGES`. | S0-A.3 |
+| `handler.js:645–646` | `buildDiagnostic` and `renderErrorPage` exported, for the tests only. | S0-A.3 |
 | `package.json:7` | `scripts.test`: `node --test test/handler.test.cjs`. | S0-A.3 |
 | `README.md:21`, `:44`, `:61`, `:96`, `:129` | Error reporting, Testing, Deployment (clean worktree, `npm ci` from the lockfile, the container smoke), the code-only release with its two stack notes, and recovery without the raw notifier. | S0-A.3 |
 
@@ -155,10 +155,10 @@ Lines are insgt-order-archiver (`functions/insgt-order-archiver`) at `57495f87` 
 
 | File and line | What it is |
 |---|---|
-| `handler.js:347–404`, `:406`, `:441`, `:491` | `getFilePassThroughStream`, `getResizeStream`, `getWatermarkBuffer`, `parseContentType`. Byte-identical to the base. A failed source read or an unsupported type never ends the upload's stream: the handler hangs (S0-A M.14). |
-| `handler.js:364`, `:378`, `:389`, `:398`, `:484` | The commented `console.error('!!! …', error)` lines that remain. They are outside the branches the hotfix edited; do not turn them on. |
-| `handler.js:317` | `orderId` interpolated into the manifest URL, unescaped and untyped. |
-| `handler.js:133–134`, `:507–514` | The upload writes the manifest's key with the manifest's version as metadata, and `zipAlreadyExists` trusts that version: an archive stored by a run that then answered 400 is served on the next request. |
+| `handler.js:336`, `:390`, `:425`, `:474` | `getFilePassThroughStream`, `getResizeStream`, `getWatermarkBuffer`, `parseContentType`. Their code is identical to the base; only commented lines were removed (`2a93260`). A failed source read or an unsupported type never ends the upload's stream: the handler hangs (S0-A M.14). |
+| — | No commented `console` dump remains in `handler.js`: the owner's `2a93260` removed the last 18 comment lines, inside and outside the archive functions. Nothing to turn back on. |
+| `handler.js:307` | `orderId` interpolated into the manifest URL, unescaped and untyped. |
+| `handler.js:129–130`, `:490–497` | The upload writes the manifest's key with the manifest's version as metadata, and `zipAlreadyExists` trusts that version: an archive stored by a run that then answered 400 is served on the next request. |
 | `serverless.yml:6–15` | Stage `dev`: prod's buckets and support address, and a tunnel hostname as the API. |
 | `serverless.yml` (no `package` key) | Everything that is not a dev dependency ships, the tests included. The four AWS SDK packages are dev dependencies: production uses the runtime's. |
 | `apps/insgt-ops/src/app/raw-photos/store/raw-photo.service.ts:56–58` | `downloadZipUrl`: posts `{orderId}` with a user's JWT to this Lambda. Called from `orders/raw-photos/order-raw-photos.component.ts:73–78` and `processing/dashboard/daily-tasks.component.ts:204–209`. By source it is always refused. |

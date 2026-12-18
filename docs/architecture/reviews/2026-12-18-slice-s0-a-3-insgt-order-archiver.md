@@ -1,9 +1,9 @@
 # Review record — S0-A.3 safe archiver error notifications, insgt-order-archiver
 
 **Date:** 2026-12-18
-**Branch:** `fix/s0-a-3-safe-error-notifications`, base `98167ec0` (`main`). Round 1 read `ac283c5c`. Round 2 read `57495f87`, which is the final HEAD.
+**Branch:** `fix/s0-a-3-safe-error-notifications`, base `98167ec0` (`main`). Round 1 read `ac283c5c`. Round 2 read `57495f87`. Final HEAD `2a93260a`, the owner's comment-only commit after round 2.
 **Skill:** none covers a Lambda repo (plan D16). The review is Claude's pass against the plan's §8 trap list and a `codex-review` run over the diff.
-**Rounds:** two, the skill's limit. Round 1: two should-fix findings, both fixed. Round 2: none. Nothing in the repo changed after the round 2 read.
+**Rounds:** two, the skill's limit. Round 1: two should-fix findings, both fixed. Round 2: none. **The owner's commit after round 2 (`2a93260`) has not been read by a reviewer**; it removes 18 comment lines and adds one blank line, and the code is identical (below). A third round is the owner's call.
 
 ## Run configuration
 
@@ -41,7 +41,14 @@ Claude's own pass found nothing further. Checked: the only `JSON.stringify` call
 
 Codex: "No actionable findings survived this review of `main...HEAD`, including the two round-two fixes." Its brief asked first about the fix: how `mergeData` treats the signal, a stale or aborted signal left in the client's defaults on a warm invocation, an abort rejecting outside the `try`, and whether B51 can pass without the behavior.
 
+## After round 2
+
+- **`2a93260` chore: remove old commented console lines** (the owner, 2026-12-18). Checked here: every removed line is a `//` comment and the one added line is blank; `handler.js` with comment and blank lines stripped is identical at `57495f87` and `2a93260`, and `getFilePassThroughStream` and `getWatermarkBuffer` stripped are identical to the base. It goes beyond plan D11 ("every other comment stays") by the owner's decision. S4's grep now prints nothing. At `2a93260`: `npm test` 140 pass, the package file 9 pass, `node --check` and `git diff --check` exit 0, the diff names the same six paths.
+- **The x64 smoke, before the merge, on the owner's Mac** at `2a93260`: `SHARP_IGNORE_GLOBAL_LIBVIPS=1 npm ci --os=linux --cpu=x64 --libc=glibc` and `npx serverless@4.45.0 package --stage prod` in a detached worktree; both test files in `public.ecr.aws/lambda/nodejs:22` (`linux/amd64`, `--network none`, digest `sha256:18cfc842…`) against the unpacked artifact: 9 of 9 and 140 of 140. This is the run where §G item 3 is met. Not run with it: the artifact listing checks and the line that prints the runtime's AWS SDK versions. B45 resolves `@aws-sdk/client-ssm` through `NODE_PATH`, so it ran against the runtime's copy, provided the artifact holds no `@aws-sdk`, which the listing check shows. The real SendGrid client printed `API key does not start with "SG."` for the synthetic key; the message does not include the key.
+
+Line numbers above are of the SHA each round read.
+
 ## Not covered by any review
 
 - Nothing has run in Lambda. The runtime's own AWS SDK and the x64 `sharp` binding are first exercised by the release smoke of the plan's §9.
-- The `aws`, `docker`, `npm ci` and `serverless package` commands of the plan's §9 and the README have not been run.
+- The `aws` commands of the plan's §9 have not been run. The build and the two `smoke` test lines ran on the owner's Mac before the merge (above); after the merge, row 2 is run again from the merge commit.

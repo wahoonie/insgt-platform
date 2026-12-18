@@ -956,7 +956,7 @@ A related case the hotfix also leaves: when a listener fires and the upload stil
 
 - **The loader is `vm.compileFunction` in the test process's own context**, not §E.9's fresh `node:vm` context: a new context has its own `Error`, `Promise` and `Buffer`, and streams and `instanceof` then need shims. It is dependency injection, as §E.9 already says of the VM (D1).
 - **§G items 1–3 were not met**, as for S0-A.1 and S0-A.2. What stands in: the repo has no `.env` and loads none; the handler sees a synthetic `process.env`; the loader throws on any import it was not given; `net.Socket.prototype.connect`, `dns.lookup` and `dns.promises.lookup` throw for the whole test process, and examples show `fetch` and `https.request` stopped by it (D13). One example swaps the socket guard for a connect that opens nothing; two more show the guard is back afterwards.
-- **The only real egress denial** is the release smoke of plan §9: both test files run in the Lambda image against the unpacked artifact with `--network none`. That run has not happened yet; it is a release gate.
+- **The only real egress denial** is the release smoke of plan §9: both test files run in the Lambda image against the unpacked artifact with `--network none`. It ran once before the merge on the owner's Mac (9 of 9, 140 of 140) and runs again from the merge commit; it is a release gate.
 - **Real timers** throughout; three real-client examples (the locked SSM client over a synthetic transport, the locked SendGrid client against a connect that never opens and against a synthetic socket) wait about a second each (D17).
 - **`buildDiagnostic` and `renderErrorPage` are exported** beside `zip`, for the tests only: their fallbacks cannot be reached through the handler. A fallback is tested or it goes (D18).
 - **§E.9's two red outputs**, the event-mail and SendGrid-log tests failing against the original behavior, were captured as B15's red before U1 and B36's red before U5 (paths in the slice's handoff).
@@ -985,6 +985,7 @@ None is done. They join M.6's and M.12's tables.
 | Sibling functions mail or log raw errors | `insgt-import` and `insgt-photographer-uploader` mail error text and stacks; `insgt-resource-downloader` (HTTP) logs a provider response body. | `functions/` |
 | `insgt-raw-archiver` reflects error text | HTTP, no authorizer, `nodejs14.x`; answers 400 with `error.message` and forwards `Authorization`. No mail leaves it. Whether it is deployed is not known. | `functions/insgt-raw-archiver/handler.js` |
 | Two READMEs name one dev endpoint | The order archiver's and the raw archiver's READMEs give the same dev API id; ops' dev environment names a third. | the two READMEs, insgt-ops `environment.ts` |
+| `npm audit` on the archiver lockfile | 37 reported (2 critical, 29 high) by the owner's release install; the lockfile is `main`'s, which the hotfix does not change (§E.3). Not triaged: which are in the shipped dependencies and which in the dev-only AWS SDK is not established. | insgt-order-archiver `package-lock.json` |
 | Test files in the Lambda artifact | Harmless, and removable with a `package.patterns` entry the next time `serverless.yml` is deployed in full. | insgt-order-archiver `serverless.yml` |
 
 ## N. Change log
