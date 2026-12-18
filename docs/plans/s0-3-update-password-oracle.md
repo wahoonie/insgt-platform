@@ -1,6 +1,6 @@
 # S0.3 / SEC-03 — `update_password` email oracle — slice plan
 
-**Date:** 2026-12-18. **Status:** approved at the plan gate on 2026-12-18 for U1–U4, with the decisions recorded in §12; reviewed once (§14). U5 (deleting `PUT /sessions/reset_password`) is decided in principle and waits for its own addition to this plan and its own approval.
+**Date:** 2026-12-18. **Status:** approved at the plan gate on 2026-12-18 for U1–U4, with the decisions recorded in §12; reviewed once (§14). Verification gate for U1–U4 approved 2026-12-18. U5 (§16, deleting `PUT /sessions/reset_password`) approved 2026-12-18; reviewed once (§16.8).
 **Repo:** `insgt-api` (single repo; no client change). **Branch:** `fix/s0-3-update-password-oracle`, to be cut from `master` at `f1ff654e`.
 **Platform branch:** `docs/s0-3-update-password-oracle` in insgt-platform, for this plan and the write-back.
 **Contract:** `docs/architecture/reviews/2026-12-17-security-architecture-proposal-review.md`, finding SEC-03 (lines 174–191) and the S0.3 row of §H (line 497). Cited below as "the review". `docs/plans/s0-a-security-hotfixes.md` excludes SEC-03 by name (line 719), so no design document stands behind this slice: this plan is the design.
@@ -103,6 +103,13 @@ The oracle is rows 5 against 6. The mail and the invalidated link are rows 6 and
 8. **No log line marks a reset mail sent from `update_password`.** `User#reset_password_and_send_notification` and `Notifier#send_reset_password_email` log nothing on success. Action Mailer's `Delivered mail <id> (<ms>)` is written through a subscription gated at DEBUG (`gems:actionmailer-8.1.4.1/lib/action_mailer/log_subscriber.rb:8–20`) and production runs at INFO (`config/environments/production.rb:61`), so it is absent. What production does write is lograge's request line (`config/initializers/lograge.rb`), `method=PUT path=/users/self/update_password format=json controller=UsersController action=update_password status=422 … time=…`. Status 422 there covers four branches — no such address (no mail), wrong token (mail), expired token (mail), rejected password (no mail) — so a count of those lines is an upper bound on mails sent from this route, not the number. A failed delivery alone is distinguishable: the Honeybadger notice `User#reset_password_and_send_notification delivery failed: <class>` under `UsersController#update_password`. Format read from lograge's default formatter, not from a production line.
 9. **A "request a new link" link on the three reset pages** (insgt-app, insgt-ops, insgt-photographers). Client work, outside this slice; recorded as a follow-up by the gate answer to Q3.
 10. **A candidate for S1's contract spec, not a decision** (gate answer on P8, 2026-12-18): every action that skips `authenticate_with_jwt` carries a rate limit or sits on a named list.
+
+11. **Writers of `reset_token` and `reset_at` (read 2026-12-18, `git grep -n -E "reset_token|reset_at" -- app lib`).** Two, both in `app/models/user.rb`, each setting the two columns together and saving once: `reset_password!` (`:139–144`, both set; called from `:83` and `:100`) and `clear_password_reset!` (`:131–137`, both nil; called from `sessions_controller.rb:100`, `users_controller.rb:158`, `role.rb:182`). No `update_columns`, `update_all` or raw SQL touches either (`git grep -n -i -E "UPDATE users|users SET" -- app lib` → empty), and `user_params` does not permit them (`users_controller.rb:281–284`). So no path in `app` or `lib` leaves `reset_token` NULL or empty while `reset_at` is set; the restore holds 0 such rows and 0 of the reverse. The takeover that B11a pins needed such a row and had no way to make one.
+12. **`lib/app_jwt.rb`, found and left for a slice of its own (probed 2026-12-18; no change here).** The review's B.2 (line 70) and SEC-14 (lines 336–339, 527) cover the missing `exp`; the rest is not in it.
+   - **The algorithm sits in the `verify` position.** `JWT.decode(token, user.jwt_secret, 'HS256')` (`lib/app_jwt.rb:27`): the signature is `decode(jwt, key = nil, verify = true, options = {})` (`gems:jwt-2.10.3/lib/jwt.rb:49`), so `'HS256'` is only a truthy flag. The allowed algorithm is the gem's default, `['HS256']` (`gems:jwt-2.10.3/lib/jwt/configuration/decode_configuration.rb`), and no initializer changes `JWT.configuration` (`git grep -n -E "JWT\.configur" -- config app lib` → empty). The intended call is `JWT.decode(token, user.jwt_secret, true, { algorithm: 'HS256' })`. Safe today only because of that default.
+   - **Run** (`bin/rails runner`, read-only, one active user, at `cd6bb8f1`; `evidence/app-jwt-probe.txt`): a correct HS256 token returns the user; a wrong secret, `alg: none` (empty signature, two segments, and `None`), HS384 and HS512 with the user's own secret all return nil. **No bypass.**
+   - **Inputs that raise instead of returning nil** (a 500 for an unauthenticated caller): a payload that is a JSON array → `TypeError: no implicit conversion of String into Integer` at `:8` (`unsafe_payload.first['sub']`); a `sub` that is a JSON object → `TypeError: can't cast Hash` in the `where(api_key: …)` of `:25`. A `sub` that is an array or a number, a payload that is a JSON string, and a header that is not JSON return nil.
+   - **The two existing TODOs** (`:22–23`): `iss` is not checked, and there is no time-based expiry.
 
 ---
 
@@ -411,9 +418,9 @@ Checks 4–7 of the brief returned no findings. Not remeasured by the reviewer: 
 
 ---
 
-## 16. U5 — delete `PUT /sessions/reset_password` (addition; awaiting approval)
+## 16. U5 — delete `PUT /sessions/reset_password` (addition; approved 2026-12-18)
 
-**Status:** written 2026-12-18 on the engineer's decision of Q5, option (a). U1–U4 do not depend on it. No U5 code is written until this section is approved; the changes to existing specs in §16.3 are proposals until then. Plan review: §16.8.
+**Status:** written 2026-12-18 on the engineer's decision of Q5, option (a), and approved by the engineer the same day, with the two comment rewordings of 16.2 (those sentences only), the two spec changes of 16.3, and B29–B35. Plan review: §16.8.
 
 Read at insgt-api `f1ff654e`. Lines in `sessions_controller.rb` are that revision's; U1–U4 do not edit the file, so they hold at U5.
 
@@ -435,7 +442,7 @@ Nothing but the controller, the route, specs and docs references it. Docs that n
 | Location | What it is | U5 |
 |---|---|---|
 | `config/routes.rb:321` | `put 'reset_password'` in the `sessions` collection | **goes** |
-| `sessions_controller.rb:29–30` | `rate_limit … only: :reset_password, scope: 'password-reset'` | **goes** (a limit on an action that no longer exists) |
+| `sessions_controller.rb:29–30` | `rate_limit … only: :reset_password, scope: 'password-reset'` | **goes** (a limit on an action that no longer exists). Confirmed 2026-12-18 that it covers `reset_password` alone; the limit on `create` is the separate declaration at `:27–28` (`name: 'create'`), which U5 does not touch, nor its examples. |
 | `:39–41` | `before_action only: %i[reset_password] { require_session_params :password, :username }` | **goes** |
 | `:128–140` | the action and the three comment lines above it | **goes** |
 | `:223–231` | private `find_reset_password_user` (called only at `:133`) | **goes** |
@@ -536,9 +543,14 @@ Checks 1 and 4–7 of the brief returned no findings.
 
 - The 404 body (16.4) is reasoned from the 500 body, not measured.
 - That a JSON body satisfies `session[password]` through parameter wrapping (`config/initializers/wrap_parameters.rb:8`) was read, not run; B29's red run shows it (a 400 there instead of a 500 is reported at the stop).
-- Whether Honeybadger ignores `ActionController::RoutingError` here was not checked; a stray caller after the release may raise notices.
+- ~~Whether Honeybadger ignores `ActionController::RoutingError`.~~ Closed 2026-12-18: it does. The class is first in the gem's default ignore list (`gems:honeybadger-6.10.0/lib/honeybadger/config/defaults.rb:9`), and nothing overrides it: `config/honeybadger.yml` sets neither `exceptions.ignore` nor `exceptions.ignore_only`, there is no Honeybadger initializer, and `git grep -n -i -E "Honeybadger\.configure|ignore_only|before_notify" -- config app lib` is empty.
 - Whether production still receives calls to the route: the search of 16.6 is the engineer's.
 - 2026-12-18 — plan review of §16, one round (§16.8): R2-P1–P3 fixed; B33–B35 added, B29 extended; counts with U5 are 6 + 8 + 36 = 50.
 - 2026-12-18 — implementation, U2: B11a gained a stored-side example (a stored empty-string token), because the blank-guard break was green without it. No expectation changed.
 - 2026-12-18 — implementation: the whole-repo `rubocop` rule in §8 restated per touched file; a count "no higher than the base's" cannot hold once any spec file is added to a repo with no `.rubocop.yml`.
 - 2026-12-18 — implementation, U2 red run: the three 500s of §13 were measured (`NoMethodError` for a missing `token` and for a nil `reset_at`; `ArgumentError: string contains null byte`). B11a on unchanged code answered 200 and changed the password: the latent takeover of §1.2 row 11 is real for any row with a nil `reset_token` and a recent `reset_at` (production restore: 0 such rows).
+- 2026-12-18 — verification gate approved for U1–U4; §16 approved, with its comment rewordings, spec changes and B29–B35. The decisions of the implementation phase (B11a's second example; rubocop per touched file) accepted.
+- 2026-12-18 — the dev-database check of pending resets covered 10 of the 13 users because it looked each up by `primary_email`, which is active-scoped; the other 3 are deleted users whose one email row is deleted too. Run again by any stored address: all 3 are found by their own token (13 of 13), and all are years past two hours (`evidence/verify-dev-db-13.txt`).
+- 2026-12-18 — writers of the reset columns listed (§1.6 item 11): no path leaves a token NULL with `reset_at` set.
+- 2026-12-18 — `lib/app_jwt.rb` probed and recorded as found and left (§1.6 item 12): no bypass; two inputs raise.
+- 2026-12-18 — Honeybadger item of §16.9 closed; `rate_limit` at `sessions_controller.rb:29–30` confirmed to cover `reset_password` alone.
