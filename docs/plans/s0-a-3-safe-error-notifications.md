@@ -1,7 +1,7 @@
 # S0-A.3 / SEC-07 — Safe archiver error notifications — slice plan
 
-**Date:** 2026-12-18. **Status:** approved at the plan gate on 2026-12-18 with the changes recorded in §12; reviewed once (§14).
-**Repo:** `insgt-order-archiver` (`functions/insgt-order-archiver`; single repo, no caller change). **Branch:** `fix/s0-a-3-safe-error-notifications`, to be cut from `main` at `98167ec0`.
+**Date:** 2026-12-18. **Status:** approved at the plan gate on 2026-12-18 with the changes recorded in §12; reviewed once (§14); brought to the code as built after the verification gate of 2026-12-18 (§15).
+**Repo:** `insgt-order-archiver` (`functions/insgt-order-archiver`; single repo, no caller change). **Branch:** `fix/s0-a-3-safe-error-notifications`, cut from `main` at `98167ec0`.
 **Platform branch:** `docs/s0-a-3-safe-error-notifications` in insgt-platform, for this plan and the write-back.
 **Contract:** `docs/plans/s0-a-security-hotfixes.md` v3, §E (the hotfix), §F (manifest rows for S0-A.3), §G (test rows "3" and the isolation list), §H steps 1, 7–10 (release), §K rows E-3, E-4, O-2. Cited below as "S0-A §…".
 **Skill:** `slice-implementation`. There is no slice prompt; Scope is S0-A §E.6 steps 1–8 and Acceptance is §E.14, one line per clause, numbered here.
@@ -99,12 +99,15 @@ None in the repo: it has no tests. The pattern is the survey probe itself (`prob
 ### 1.6 Found and left out of scope
 
 - **The stream-failure hang** (P22, P23). Archive logic; a follow-up (§12, item 1).
+- **A failed archive can be stored and then served.** When an archive or file-stream listener fires and the upload still settles (B29, B30), the caller gets the 400, but the object is already in the ZIP bucket under the manifest's key with `Metadata.version` set to the manifest's version (`handler.js:133–134` at the branch head). The next request for the same order, size and bundle finds that version current (`zipAlreadyExists`, `:505–514`) and answers 200 with a link to it (P10); Rails serves it the same way (`apps/insgt-api/app/models/concerns/order_zip.rb:33–46`). So a ZIP with a missing or truncated entry is served until a photo changes. The same at the base. It joins the stream-failure follow-up; no fix here (D12).
 - **`orderId` is interpolated into the manifest URL unescaped** (P17). A caller can point the forwarded request at another API path with their own header. Request validation, not diagnostics. Follow-up.
 - **A missing `Authorization` header is a Rails 500**, so it still produces one mail per request after this slice (S0-A §E.6 "Amplification boundary", §J).
 - **Sibling functions have the same notifier shape.** `functions/insgt-import/handler.js:82–109` and `functions/insgt-photographer-uploader/handler.js:30–132` mail error text and stacks; `functions/insgt-resource-downloader/handler.js:216` logs `error.response.body`. The first two are bucket-triggered; the resource downloader is HTTP (`GET /download`, its `serverless.yml:77–80`). S0-A names none of them. Follow-up; not read further here.
 - **`functions/insgt-raw-archiver`** (added at the plan gate). HTTP, `POST /zip`, no authorizer (`serverless.yml:45–48`), `nodejs14.x`, Serverless 3. It has no notifier and no SendGrid: no mail leaves it. It forwards `event.headers.Authorization` to `raw_download_files` (`handler.js:91–101`) and answers 400 with `error.message` (`:82–84`), so it reflects the same kind of text this slice removes here. No caller in the workspace (§1.4) and no `.serverless` state in its checkout. Whether it is deployed is §9 row 0. Its tree has uncommitted changes to `README.md` and `package-lock.json` that predate this work and are untouched.
 - **The three API ids.** `kagyfmwcia`: this service, prod (above). `4qz0unbu37`: named as the dev endpoint by this repo's `README.md:17` and by the raw archiver's `README.md:14`, the same id for two services, so one README is wrong; no state file holds it. `jpw4vmyxxi`: only `apps/insgt-ops/src/environments/environment.ts:28`; no README and no state file. The only `.serverless` state for this service is the prod package. Which dev stage exists is §9 row 0.
 - **The `dev` stage is not isolated** (`serverless.yml:6–15`). `BUCKET` is `insgt-zip` and `SOURCE_BUCKET` is `insgt`, the same as prod. `SUPPORT_EMAIL` is the same address as prod. `API_ENDPOINT` is an ngrok tunnel hostname, `0b233b50dc39.ngrok-free.app`, which reaches a developer's machine only while that tunnel runs. So a request to the dev stage never reaches a Rails 500 on its own: with the tunnel down the manifest call gets whatever ngrok answers. See §9's dev row.
+- **The ops ZIP buttons are a defect of their own.** Two screens call `RawPhotoService#downloadZipUrl` (`apps/insgt-ops/src/app/raw-photos/store/raw-photo.service.ts:56–58`): the raw-photos page (`orders/raw-photos/order-raw-photos.component.ts:73–78`) and the daily-tasks dashboard (`processing/dashboard/daily-tasks.component.ts:204–209`). Both post the same `{orderId: order.token}` with the user's JWT to this Lambda's prod endpoint, so they share one fate: by source the manifest call is refused and the user sees the snackbar (§9 row 5a), while the raw archiver they were presumably written for has no caller. Follow-up: rewire them to the raw archiver or remove them, decided after §9 row 0 shows whether the raw archiver is deployed.
+- **What a deployed `dev` stage would be.** The manifest decides both sides of the archive: each source object is read from `file.s3Bucket` and `file.s3Key` (`handler.js:350`, `:536` at the branch head; the function's role may read `SOURCE_BUCKET`), and the ZIP is written to `BUCKET` under `resources.data.filename` with `resources.data.version` (`:133–134`). On `dev` both buckets are prod's and the manifest comes from whatever answers at the tunnel hostname. So a deployed dev stage is a public, unauthenticated endpoint that reads the prod source bucket and writes the prod ZIP bucket as directed by whoever holds that hostname. Follow-up: if §9 row 0 finds a dev stage Dan is not using, he removes or disables it.
 - The commented dumps in `getFilePassThroughStream` and `getWatermarkBuffer` (`:224–265`, `:351`). Not in a touched branch (D11).
 
 ---
@@ -116,23 +119,23 @@ Each is a gap S0-A §E leaves open, or a point where the measurement disagrees w
 | # | Decision | Rejected, and why |
 |---|---|---|
 | D1 | **The loader uses `vm.compileFunction` in the test process's own context**, passing `require`, `module`, `exports`, `process` and `console` as parameters. | S0-A §E.9's "fresh `node:vm` context". A new context has its own `Error`, `Promise` and `Buffer`, so streams and `instanceof` across the boundary need shims. S0-A calls the VM a dependency-injection technique, not a security boundary; this is the same technique, and it is what the probe ran. Amended in the write-back. |
-| D2 | **The diagnostic has exactly these keys, in this order:** `operation`, `category`, `httpStatus`, `downstreamStatus` (only an integer 100–599), `invocationId` (only when it matches `/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i`), `timestamp` (`new Date().toISOString()`). Built by naming each field; nothing is spread or copied. | A `service` or stage field: S0-A §E.5 omits both. |
-| D3 | **Operations:** `parse_request`, `get_resources`, `select_files`, `upload_archive`, `handler`, `send_notification`. **Categories:** `invalid_request`, `no_files`, `no_confirmed_files`, `downstream_client_error` (status 400–499), `downstream_server_error` (500–599), `downstream_unreachable` (no usable status), `upload_failed`, `internal_error`, `notification_failed`, `notification_skipped`. A value outside either list is written as `unknown`. | Free-form strings (S0-A §E.6 step 2). |
+| D2 | **The diagnostic has exactly these keys, in this order:** `operation`, `category`, `httpStatus` (only the number 400 or 500, the two statuses a failure answers with; for any other value the key is omitted, not written as `unknown`: B47's second example passes `200`, `404`, `502`, `'500'`, `500.5`, `NaN`, a sentinel string, an object, an array, `null` and `undefined`, and finds no `httpStatus` key each time), `downstreamStatus` (only an integer 100–599), `invocationId` (only when it matches `/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i`), `timestamp` (`new Date().toISOString()`). Built by naming each field; nothing is spread or copied. | A `service` or stage field: S0-A §E.5 omits both. |
+| D3 | **Operations:** `parse_request`, `get_resources`, `select_files`, `upload_archive`, `handler`, `send_notification`. **Categories:** `invalid_request`, `no_files`, `no_confirmed_files`, `downstream_client_error` (status 400–499), `downstream_server_error` (500–599), `downstream_unreachable` (no usable status), `upload_failed`, `internal_error`, `notification_failed`, `notification_skipped`. A value outside either list is written as `unknown` (B47). | Free-form strings (S0-A §E.6 step 2). |
 | D4 | **Expected failures, which never mail:** `invalid_request`, `no_files`, `no_confirmed_files`, `downstream_client_error`. Everything else mails once. | Suppressing by HTTP status alone: the 400 of an upload failure is operational. |
 | D5 | **`getResources` throws an instance of one module-private class** holding the operation, the category and the validated status, with a literal message. The outer catch recognizes it by `instanceof`; any other thrown value is `handler` / `internal_error`, whatever properties it has. | Reading `error.category` off whatever was thrown: an upstream error object could then choose its own category. |
-| D6 | **Response bodies, all `{error: <literal>}`:** API failure 500 `Could not get resources`; upload failure 400 `Error uploading to S3`; anything else 500 `Internal server error`; parse failure 400 `Invalid params`. The `stack` key is gone in every environment. The four existing fixed messages keep their text. | Keeping the message suffixes: they are the reflection (P02, P03, P04, P21). |
-| D7 | **A body that parses to something other than an object with an `orderId` is 400 `Missing order id parameter`**; an `event` that is not an object, or a body that is not a nonempty string, is 400 `Missing required parameters`. | Leaving P07 and P16 as they are: they answer with a `TypeError`'s text. |
+| D6 | **Response bodies, all `{error: <literal>}`:** API failure 500 `Could not get resources`; upload failure 400 `Error uploading to S3`; anything else 500 `Internal server error`; parse failure 400 `Invalid params`. The `stack` key is gone in every environment. The four existing fixed messages keep their text. **`renderErrorPage` holds the six 400 messages in a list and answers 400 `Unknown error` for anything else**, a seventh literal. No request reaches it: every caller passes one of the six. It is kept because it is a second layer that works: with the parser's message restored in `getParams` and the list intact, the response was `Unknown error` and not the echo (the `u4-allowlist` run of §4). B50 pins it through the exported function (D18); passing the argument through instead turns B50 red. | Keeping the message suffixes: they are the reflection (P02, P03, P04, P21). Removing the list: `renderErrorPage` would again print whatever a later caller hands it. |
+| D7 | **A body that parses to something other than an object with an `orderId` is 400 `Missing order id parameter`**; an `event` that is not an object, or a body that is not a nonempty string, is 400 `Missing required parameters`; a Buffer or object body is refused, not coerced (B33). **`getParams` returns a new object holding only `orderId`, `size` and `bundle`**, so no other field of the parsed body travels further. Nothing downstream reads another field, so this has no example of its own; B4, B5 and B6 pin the three values that do travel. | Leaving P07 and P16 as they are: they answer with a `TypeError`'s text. |
 | D8 | **Log lines.** One line per failed invocation, `JSON.stringify(diagnostic)`: `console.log` for an expected failure, `console.error` for the rest. It is written before the notification is attempted. A second line, `console.error`, only when the notification failed or was skipped: `operation: send_notification`, the category, `invocationId`, `timestamp`. Validation failures and the two no-files answers gain a line they do not have today. | One line written after the notification: lost if the invocation dies while mailing. No line for validation failures: S0-A §H's monitoring table wants the category counts. |
 | D9 | **The mail** has exactly `to`, `from`, `subject`, `text`. `text` is `JSON.stringify(diagnostic, null, 2)`, the same object as the log line. `to`, `from` and `subject` are as today. | Keeping `html` with escaping (S0-A §E.4). |
-| D10 | **Notification budgets** as S0-A §E.6 step 7: an `AbortController` aborted by the handler's own 1000 ms timer (cleared in a `finally`), its signal passed to `ssmClient.send(command, { abortSignal })`. Changed in U5 from `AbortSignal.timeout(1000)`, whose timer does not keep the event loop alive: a wait that holds nothing else open could then end the process before the abort fires. Reasoned from Node's documented behavior, not observed; `sgMail.setTimeout(1000)`; skipped when `context.getRemainingTimeInMillis()` is below 2500. When the context has no such function, or it throws or returns a non-number, the notification is attempted. **The SSM client is built with `maxAttempts: 1`**: the SDK's wait between retries ignores the signal (row 16 of §1.2), so the abort alone does not bound the read. The client has no other user. No retry of the send either. | `Promise.race` (S0-A §E.6 step 7 rules it out). Skipping when the remaining time is unknown: a local or test invocation would then never mail. |
+| D10 | **Notification budgets** as S0-A §E.6 step 7: an `AbortController` aborted by the handler's own 1000 ms timer (cleared in a `finally`), its signal passed to `ssmClient.send(command, { abortSignal })`. Changed in U5 from `AbortSignal.timeout(1000)`, whose timer does not keep the event loop alive: a wait that holds nothing else open could then end the process before the abort fires. Observed by Dan outside the repo, on Node 22.23.5 with a wait that holds nothing open: `AbortSignal.timeout(1000)` let the process exit at 2 ms with the abort never fired; an `AbortController` on its own timer fired at 1,004 ms. Not run here. Then `sgMail.setTimeout(1000)`; skipped when `context.getRemainingTimeInMillis()` is below 2500. When the context has no such function, or it throws or returns a non-number, the notification is attempted. **The SSM client is built with `maxAttempts: 1`**: the SDK's wait between retries ignores the signal (row 16 of §1.2), so the abort alone does not bound the read. The client has no other user. No retry of the send either. | `Promise.race` (S0-A §E.6 step 7 rules it out). Skipping when the remaining time is unknown: a local or test invocation would then never mail. |
 | D11 | **Commented dumps removed:** `:43`, `:50`, `:52`, `:57`, `:71`, `:98`, `:104`, `:114`, `:131`, `:138–139`, `:186`, `:201–203`, `:413`: the ones in branches this slice edits. Every other comment stays. | Removing all of them: S0-A §E.6 step 4 says no unrelated cleanup. |
 | D12 | **`archiveError` becomes a boolean** set by the three listeners. `archive.finalize()` gains a `.catch` that sets the same boolean and keeps nothing of the error (row 15 of §1.2). Nothing else in the archive path changes, and the stream-failure hang stays (§12, item 1). The "archive or stream error" case of S0-A §E.9 is tested where the code can reach it: a listener fires and the upload still settles (B29, B30). | Ending the upload stream on a failure: that is a change to archive behavior, which S0-A §E.3 excludes. |
 | D13 | **Test isolation.** S0-A §G items 1–3 (a disposable checkout, a dedicated database, egress denied at the container) are not met, as for S0-A.1 and S0-A.2. What stands in: the repo has no `.env` and loads none; the handler sees a synthetic `process.env` object; the loader throws on any import it was not given; and the test helper replaces `net.Socket.prototype.connect` and `dns.lookup` with functions that throw, for the whole test process. The handler shares the test process's globals (D1), so `globalThis.fetch` is in its reach with no `require`: the socket guard is what stops it. B12 proves each, `fetch` and `https.request` included. Accepted at the plan gate: §G is amended, not met. The one run with egress really denied is §9's `--network none` container. | Egress denial at the container: a change to the dev container, not to this slice. |
 | D14 | **Test files ship in the Lambda artifact**, as `README.md` does today (row 10 of §1.2). They hold only synthetic sentinels and nothing loads them. The x64 smoke of §9 runs from the unpacked artifact because of it. | A `package.patterns` exclusion: a `serverless.yml` change, which S0-A §E.3 excludes. Accepted at the gate. |
 | D15 | **`npm test` is `node --test test/handler.test.cjs`.** The package smoke is run by its own command (S0-A §E.10), since it needs the native binding of the machine it runs on. | Bare `node --test`: it would run `test/helpers/load-handler.cjs` as a test file. |
 | D16 | **Adversarial review.** No predeploy review skill covers a Lambda repo. The review is the session's own pass against §8's trap list and a `codex-review` run over the diff at effort `max` (a credentials boundary). | Skipping the second opinion because no skill names the repo. |
-| D17 | **Real timers.** B38 waits the real second for the abort. | `node:test` mock timers: they do not drive `AbortSignal.timeout`. |
-| D18 | **`buildDiagnostic` is exported** beside `zip`, for one example: the `unknown` fallback of D3 cannot be reached through the handler, and S0-A §E.6 step 2 requires it. | Leaving the fallback untested, or dropping it. |
+| D17 | **Real timers.** B38 waits the real second for the abort, and B45 and B49 the real clients' own. | `node:test` mock timers. They could drive the handler's own timer now that D10 uses one, but not the timers inside the real SDK and SendGrid clients of B45 and B49, and a mocked second would no longer show that the handler's timer is what holds the invocation open. Three real seconds in all. |
+| D18 | **`buildDiagnostic` and `renderErrorPage` are exported** beside `zip`, each for one example: the `unknown` fallback of D3 (B47) and the `Unknown error` fallback of D6 (B50) cannot be reached through the handler. The rule: a fallback is tested or it goes. Both stay, as the layer that holds when a later edit passes something unlisted. | Leaving a fallback untested, or dropping it. |
 
 ---
 
@@ -150,7 +153,8 @@ Plain CommonJS in the one file, written like the code around it. No new dependen
 | U4 | `getParams` and `renderErrorPage`: D7, the literal for a parse failure, and the log line for each expected failure (D8). `renderErrorPage` takes a literal and a category, never an error. |
 | U5 | The notification lifecycle: awaited by its one caller; one `try` around the SSM read, the key check, the SendGrid setup and the send; the budgets of D10, with `maxAttempts: 1` on the SSM client; `:445` removed; the second log line of D8. |
 | U6 | The commented dumps of D11. |
-| U7 | `README.md`: testing, building from the lockfile, the artifact checks, the code-only release, and recovery without the raw notifier (S0-A §E.11, §E.13). The unpinned `npm install … sharp` lines are replaced by `npm ci` with the same platform flags. The release section says two things about a code-only update: the CloudFormation stack still records the 2026-10-27 artifact, so the next full `sls deploy` must be from a commit that contains this fix, and a rollback of a later failed stack update restores the old code, so §9 row 3's checksum is read again after any stack operation. |
+| U8 | After the verification gate: `renderErrorPage` exported and B50 (D6, D18). Then, test only: the two B49 guard examples, and B47's `httpStatus` example (D2). |
+| U7 | `README.md`: testing, building from the lockfile, the artifact checks, the code-only release, and recovery without the raw notifier (S0-A §E.11, §E.13). The unpinned `npm install … sharp` lines are replaced by `npm ci` with the same platform flags. The release section says two things about a code-only update: the CloudFormation stack still records the 2026-10-27 artifact, so the next full `sls deploy` must be from a commit that contains this fix, and a rollback of a later failed stack update restores the old code, so §9 row 3's checksum is read again after any stack operation. After the verification gate, its own commit: the container smoke is a shell function, as in §9. |
 
 Runtime: an unexpected failure now waits for the notification, at most about two seconds (D10) on a path that is already an error. Success paths gain nothing.
 
@@ -202,7 +206,7 @@ S0-A has no contract spec and this slice adds none: the invariants are the handl
 | B30 | a file stream emits `error` and the upload resolves | as B28 | reasoned from `:113–116` | U3 |
 | B31 | a body that is not JSON, holding a sentinel, markup and CR LF | 400 `{error: 'Invalid params'}`; no mail | body echoed (P04) | U4 |
 | B32 | a body of `null`, `[]`, `1`, `"text"`, `{}` | 400 `Missing order id parameter` | `null` answers with a `TypeError`'s text (P07); a string is already this (P07a); the rest reasoned | U4 |
-| B33 | `event` undefined or null; a body that is an object or a Buffer | 400 `Missing required parameters` | undefined answers with a `TypeError`'s text (P16); the rest reasoned | U4 |
+| B33 | `event` undefined or null; a body that is an object or a Buffer | 400 `Missing required parameters`; no manifest call | undefined answers with a `TypeError`'s text (P16); the rest reasoned | U4 |
 | B34 | each expected failure of B7, B8, B31–B33 | one `console.log` line: `parse_request` / `invalid_request`, or `select_files` with `no_files` or `no_confirmed_files`; `httpStatus` 400; no mail | no line | U4 |
 | B35 | the send resolves only when the test releases it | the handler's promise is still pending until then | not awaited (`:132`, `:140`, `:205`) | U5 |
 | B36 | SendGrid rejects with a sentinel in `response.body` | the archive response is unchanged; one send, no second SSM read; a `send_notification` / `notification_failed` line; no sentinel | the body is logged (P12) | U5 |
@@ -216,9 +220,10 @@ S0-A has no contract spec and this slice adds none: the invariants are the handl
 | B44 | the SSM client's constructor arguments | `region` as today and `maxAttempts: 1` | no `maxAttempts` (`:12`) | U5 |
 | B45 | the real locked `@aws-sdk/client-ssm`, built by the handler, with a synthetic transport and synthetic static credentials: the transport answers a throttling error; then it never answers | throttled: exactly one transport call and `notification_failed`. Silent: aborted, and the handler returns within 1500 ms. No send in either. In `test/archive-package.test.cjs`, with the other real-module examples. | reasoned from row 16; the review measured 3,763 ms to settle after a throttled answer with the default retries. Not measured here. | U5 |
 | B46 | `archive.finalize()` rejects with an error whose every field is a sentinel, and the upload resolves | as B28; no unhandled rejection | reasoned from row 15: an unhandled rejection carrying the error | U3 |
-| B47 | `buildDiagnostic` given an operation and a category outside D3's lists, each a sentinel | both written as `unknown`; no sentinel | new | U1 |
+| B47 | `buildDiagnostic` given an operation and a category outside D3's lists, each a sentinel. Then an `httpStatus` of 400 and 500; of `200`, `404`, `502`, `'500'`, `500.5`, `NaN`, a sentinel string, an object, an array, `null`, `undefined` | both written as `unknown`; no sentinel. 400 and 500 kept; no `httpStatus` key for the rest. | new | U1; the `httpStatus` example U8 |
 | B48 | the send rejects with a timeout-shaped error (`code: 'ECONNABORTED'`, a sentinel in its message and `config`) | as B36 | reasoned | U5 |
-| B49 | the real locked `@sendgrid/mail` 7.7.0, a synthetic key from the SSM stub, and for this one example the socket guard swapped for a `connect` that returns without opening anything | the send rejects within 1500 ms; the handler logs `notification_failed`; the response is unchanged; no sentinel. In `test/archive-package.test.cjs`. | Dan's measurement outside the repo: `ECONNABORTED` at about 1,025 ms with `setTimeout(1000)` on Node 22. With no `setTimeout` (the base) it does not settle. Not run here. | U5 |
+| B49 | the real locked `@sendgrid/mail` 7.7.0, a synthetic key from the SSM stub, and for this one example the socket guard swapped for a `connect` that returns without opening anything | the send rejects within 1500 ms; the handler logs `notification_failed`; the response is unchanged; no sentinel. In `test/archive-package.test.cjs`. | Dan's measurement outside the repo: `ECONNABORTED` at about 1,025 ms with `setTimeout(1000)` on Node 22. With no `setTimeout` (the base) it does not settle. Not run here. Afterwards, and when the swapped example itself fails, `net.connect` throws the guard's error again: B45 fails closed only while the guard is in place. | U5; the guard examples U8 |
+| B50 | `renderErrorPage` given each of the six messages; then an unlisted string, a string that starts with a listed one, an `Error`, an object with `message`, an array holding a listed message, an object whose `toString` returns one, `undefined`, `null`, `Internal server error` | the six: 400 with that message. Everything else: 400 `{error: 'Unknown error'}` with the CORS header; no sentinel | new (verification gate) | U8 |
 
 ### Red, and the deliberate break, per unit
 
@@ -230,10 +235,13 @@ Each "red" is at the state of the commit before the unit.
 | U0b | none | Force `.toFormat('jpeg')` → B14's PNG entry red. Reverse `files` before the loop → B13 red. |
 | U1 | B15: two mails, an `html` key, sentinels in `text`. B16: the API's message in the body, no log line. B17–B24 for the reasons in the Base column. | Add `headers: event.headers` to the diagnostic → B15, B16 red. Add `html: text` → B15 red. Put `error.message` back in the 500 body → B16, B20 red. Classify by `error.category` → B21 red. Drop the UUID test → B22 red. Write an unlisted category through → B47 red. |
 | U2 | B25: one mail per 4xx (U1 leaves one) | Treat `>= 400` as operational → B25, B27 red. |
-| U3 | B28: the URL in the body and the mail. B29, B30: the listener's string reaches the mail. B46: an unhandled rejection. | Interpolate `error.message` into the 400 → B28 red. Restore `:99` and mail it → B29 red. Remove the `.catch` on `finalize()` → B46 red, through B42's listener. |
-| U4 | B31: the body echoed. B32, B33: the `TypeError` text. B34: no line. | Restore `'Invalid params: ' + error.message` → B31 red. Remove the object check → B32 red. |
-| U5 | B35: resolves before the send. B36: the provider body on the console. B37, B42: unhandled rejections. B38: no signal, so the example times out at its 3 s limit. B39: no `setTimeout`. B40: attempted at 2499. B44: no `maxAttempts`. B45: more than one transport call. B49: never settles, so the example times out at its 3 s limit. | Drop the `await` → B35 red. Restore `:445` → B36 red. Move the SSM read out of the `try` → B37, B42 red. Drop `abortSignal` → B38 red. `2500` to `0` → B40 red. Drop `maxAttempts` → B44, B45 red. Drop `sgMail.setTimeout` → B39, B49 red. |
+| U3 | B28: the URL in the body and the mail. B29, B30: the listener's string reaches the mail. B46: an unhandled rejection. | Interpolate `error.message` into the 400 → B28 red. Drop the archive listener's flag → B29 red (run in this form: restoring `:99` needs the mail of the base as well, which U1 removed). Remove the `.catch` on `finalize()` → B46 red, through B42's listener. |
+| U4 | B31: the body echoed. B32, B33: the `TypeError` text. B34: no line. | Restore `'Invalid params: ' + error.message` and pass `renderErrorPage`'s argument through → B31 red with the echo. Restore the message alone → B31 red, answering `Unknown error` (the extra run, `u4-allowlist`: the list of D6 held). Remove the object check → B32 red. |
+| U5 | B35: resolves before the send. B36: the provider body on the console. B37, B42: unhandled rejections. B38: no signal, so the example times out at its 3 s limit. B39: no `setTimeout`. B40: attempted at 2499. B44: no `maxAttempts`. B45, B49, as seen: the handler returned before the read or the send had settled (B49 after 7 ms), because nothing awaited the notification; the three transport calls showed in the `maxAttempts` break. | Drop the `await` → B35 red. Restore `:445` → B36 red. Move the SSM read out of the `try` → B37, B42 red. Drop `abortSignal` → B38 red. `2500` to `0` → B40 red. Drop `maxAttempts` → B44, B45 red. Drop `sgMail.setTimeout` → B39, B49 red. |
+| U8 | B50: `renderErrorPage is not a function`. The guard examples and B47's `httpStatus` example pin behavior that already existed, so their red is the break. | Pass the argument through → B50 red. Empty the helper's `finally` → both guard examples red. Restore the guard only on success → the failing-example one red. Accept any defined `httpStatus` → B47 red. Accept any integer 100–599 → B47 red. |
 | U6, U7 | no behavior; the suite stays green | — |
+
+30 break runs in all: 24 planned before the gate, `u4-allowlist`, and U8's five. Each run's output is `evidence/break-<unit>-<name>.txt` in the run record's directory.
 
 S0-A §E.9 asks that the event-mail and SendGrid-log tests be shown failing against the original handler. Those are B15's red in U1 and B36's red in U5; their output goes to the evidence directory.
 
@@ -241,7 +249,7 @@ S0-A §E.9 asks that the event-mail and SendGrid-log tests be shown failing agai
 
 ## 5. Coverage table
 
-8 Scope items, 9 Acceptance lines, 49 boundary cases: 66 rows. B44–B48 came from the plan review, B49 from the plan gate. Scope is S0-A §E.6 steps 1–8; Acceptance is §E.14, one line per clause. The repo has no existing test, so the skill's "existing specs unchanged" has nothing to hold.
+8 Scope items, 9 Acceptance lines, 50 boundary cases: 67 rows. B44–B48 came from the plan review, B49 from the plan gate, B50 from the verification gate. Scope is S0-A §E.6 steps 1–8; Acceptance is §E.14, one line per clause. The repo has no existing test, so the skill's "existing specs unchanged" has nothing to hold.
 
 | Row | Requirement | Proof |
 |---|---|---|
@@ -249,7 +257,7 @@ S0-A §E.9 asks that the event-mail and SendGrid-log tests be shown failing agai
 | S2 | Fixed operation and category lists, an explicit constructor, `unknown` for anything else | spec — B15, B21, B23, B47 |
 | S3 | `getResources` keeps its endpoint, params and forwarding; classifies by numeric status; throws a safe internal error; sends no mail | spec — B6, B15, B17, B18, B26 |
 | S4 | Upload and outer catches build one safe diagnostic; stream listeners build no output string; the commented dumps of the touched branches are gone | spec — B20, B28–B30, B46; check — `grep -n -F "console.error('!!!" handler.js` prints only lines inside `getFilePassThroughStream` and `getWatermarkBuffer`. Rule: a deleted comment has no behavior to test. |
-| S5 | `renderErrorPage` takes fixed messages only; the parse failure is a literal; statuses and shape preserved | spec — B7, B8, B10, B31–B33 |
+| S5 | `renderErrorPage` takes fixed messages only; the parse failure is a literal; statuses and shape preserved | spec — B7, B8, B10, B31–B33, B50 |
 | S6 | The notification is awaited, inside one failure boundary, text only, no event-derived field | spec — B15, B35–B37 |
 | S7 | Budgets: 1000 ms SSM abort, 1000 ms SendGrid timeout, skipped under 2500 ms, no retry | spec — B38–B40, B44, B45, B48, B49 |
 | S8 | A notification failure logs `notification_failed` and leaves the response alone; `:445` is gone; the cold-start line stays | spec — B11, B36, B37, B41 |
@@ -262,7 +270,7 @@ S0-A §E.9 asks that the event-mail and SendGrid-log tests be shown failing agai
 | A7 | Local tests make no external call | spec — B12 |
 | A8 | The deployed artifact and target are attested before remediation is claimed | check — §9 rows 1–4. Rule: the post-deploy verification. Dan's, on the Mac. |
 | A9 | No infrastructure, dependency-version or authorization change | spec — B6, for authorization: the forwarding is asserted at the base and after every unit. check, for the rest — `git diff --name-only <base>..HEAD` prints exactly the six paths of §7; `git diff <base>..HEAD -- package.json` shows the one `scripts.test` line. Rule: a manifest is a diff, not a behavior. |
-| B1–B49 | as §4 | spec — `test/handler.test.cjs`, but B13, B14, B45 and B49 in `test/archive-package.test.cjs` |
+| B1–B50 | as §4 | spec — `test/handler.test.cjs`, but B13, B14, B45 and B49 in `test/archive-package.test.cjs` |
 
 ---
 
@@ -279,6 +287,13 @@ In insgt-order-archiver, on `fix/s0-a-3-safe-error-notifications`, one unit each
 7. `fix: await and bound the archiver error notification` — U5: B35–B45, B48, B49
 8. `chore: remove commented dumps from archiver error branches` — U6
 9. `docs: describe testing, packaging and recovery` — U7
+
+After the verification gate:
+
+10. `test: pin the fallback message of the archiver error page` — U8: B50, the export
+11. `test: show the socket guard is back after the SendGrid timeout example` — U8: the B49 guard examples
+12. `docs: write the container smoke as a function that runs in zsh` — U7
+13. `test: pin which httpStatus values reach an archiver diagnostic` — U8: B47's second example
 
 In insgt-platform, on `docs/s0-a-3-safe-error-notifications` cut from `main`: this plan first, then any plan change in its own commit, then the write-back (§10).
 
@@ -309,47 +324,128 @@ Dan's, on the Mac. The session's permissions deny `aws`, and no command below pr
 **Build**, from a clean export of the merge commit, never the working tree (the tree's `node_modules` is shared with the dev container):
 
 ```bash
-git -C functions/insgt-order-archiver worktree add --detach /tmp/archiver-release <merge commit>
+RELEASE_COMMIT=$(git -C functions/insgt-order-archiver rev-parse main)   # after the merge; run from the platform root
+git -C functions/insgt-order-archiver worktree add --detach /tmp/archiver-release "$RELEASE_COMMIT"
 cd /tmp/archiver-release
 npm ci --os=linux --cpu=x64 --libc=glibc
 npx serverless@4.45.0 package --stage prod --region us-west-1
 unzip -l .serverless/insight-order-archiver.zip | grep -c -E "@aws-sdk|\.env"       # 0
 unzip -l .serverless/insight-order-archiver.zip | grep -c "@img/sharp-linux-x64/"   # at least 1
-unzip -p .serverless/insight-order-archiver.zip handler.js | shasum -a 256          # equals: git show <merge commit>:handler.js | shasum -a 256
+unzip -p .serverless/insight-order-archiver.zip handler.js | shasum -a 256          # equals the next line
+git show "$RELEASE_COMMIT":handler.js | shasum -a 256
 openssl dgst -sha256 -binary .serverless/insight-order-archiver.zip | base64        # the CodeSha256 to expect in row 3
 ```
 
 Serverless is not in the lockfile (`npm ls serverless` is empty; the README installs it globally), so a bare `npx serverless` would resolve to the newest release. `4.45.0` is the version `.serverless/meta.json` records for the 2026-10-27 prod package.
 
-**The x64 smoke**, offline, against the unpacked artifact. It is a release gate (S0-A §E.11, §H.4): if the Mac cannot run it, the release waits for a host that can. Dan's Mac can (§12, item 3). The image is the Lambda runtime's, so the first line shows the four AWS packages the artifact leaves out resolving there, and B45 runs against the runtime's SDK and not the 3.957.0 of `node_modules`:
+**The x64 smoke**, offline, against the unpacked artifact. It is a release gate (S0-A §E.11, §H.4): if the Mac cannot run it, the release waits for a host that can. Dan's Mac can (§12, item 3). The image is the Lambda runtime's, so the first `smoke` line shows the four AWS packages the artifact leaves out resolving there, and B45 runs against the runtime's SDK and not the 3.957.0 of `node_modules`:
 
 ```bash
 mkdir /tmp/archiver-unpacked && unzip -q .serverless/insight-order-archiver.zip -d /tmp/archiver-unpacked
-IMAGE=public.ecr.aws/lambda/nodejs:22
-RUN="docker run --rm --network none --platform linux/amd64 -v /tmp/archiver-unpacked:/var/task:ro -e NODE_PATH=/var/runtime/node_modules --entrypoint /var/lang/bin/node $IMAGE"
-$RUN -e "for (const name of ['client-s3','client-ssm','lib-storage','s3-request-presigner']) console.log(name, require('@aws-sdk/' + name + '/package.json').version)"
-$RUN --test /var/task/test/archive-package.test.cjs
-$RUN --test /var/task/test/handler.test.cjs
+smoke() { docker run --rm --network none --platform linux/amd64 -v /tmp/archiver-unpacked:/var/task:ro -e NODE_PATH=/var/runtime/node_modules --entrypoint /var/lang/bin/node public.ecr.aws/lambda/nodejs:22 "$@"; }
+smoke -e "for (const name of ['client-s3','client-ssm','lib-storage','s3-request-presigner']) console.log(name, require('@aws-sdk/' + name + '/package.json').version)"
+smoke --test /var/task/test/archive-package.test.cjs
+smoke --test /var/task/test/handler.test.cjs
 ```
 
-Replacing the entrypoint means `/var/runtime/bootstrap` never runs, and that script is what puts `/var/runtime/node_modules` on `NODE_PATH`; hence the `-e NODE_PATH`. The last line is the one run of the handler tests with egress denied at the container, the only place S0-A §G item 3 is met.
+`smoke` is a function, not a variable holding the command: zsh, the Mac's default shell, does not split an unquoted `$RUN` into words. Replacing the entrypoint means `/var/runtime/bootstrap` never runs, and that script is what puts `/var/runtime/node_modules` on `NODE_PATH`; hence the `-e NODE_PATH`. The last line is the one run of the handler tests with egress denied at the container, the only place S0-A §G item 3 is met.
 
-**Release** is S0-A §H.7's code-only `aws lambda update-function-code`, with the target and revision from row 1 (plan gate, item 3). A live dev stage gets it first (row 0).
+**Release** is S0-A §H.7's code-only `aws lambda update-function-code`, with the target and revision from row 1 (plan gate, item 3).
 
-| # | Check | Expected, reasoned before the code exists |
-|---|---|---|
-| 0 | Before anything: `aws lambda list-functions --region us-west-1 --profile insight --query 'Functions[?starts_with(FunctionName, \`insight-order-archiver-\`)].[FunctionName,LastModified,Runtime]'`, and `aws apigateway get-rest-apis --region us-west-1 --profile insight --query 'items[].[id,name]'` | the prod function and the `kagyfmwcia` API. A `dev` function and its API id, if one is deployed: then it gets the release first and rows 1–4 are run for it too, and the id settles which of `4qz0unbu37` and `jpw4vmyxxi` is real (§1.6). The same listing shows whether `insight-raw-archiver-*` is deployed. |
-| 1 | Before: `aws lambda get-function-configuration --function-name insight-order-archiver-prod-zip --region us-west-1 --profile insight --query '{CodeSha256:CodeSha256,RevisionId:RevisionId,LastModified:LastModified,Runtime:Runtime,Architectures:Architectures}' --output json --no-cli-pager`, and `aws lambda list-aliases` for the same function with `--query 'Aliases[].[Name,FunctionVersion]'` | `CodeSha256` is `hbwhrdgx24eEo+vylsuJYR6uqj8vW5CSt+/wwTVSfAA=`, `LastModified` on 2026-10-27, `nodejs22.x`, `x86_64`, no alias. Then `$LATEST` holds `98167ec0`'s handler. Anything else: the deployed handler is compared with the base before promoting (S0-A §H.3). |
-| 1a | Before, per live stage: `aws apigateway get-resources --rest-api-id <id> --region us-west-1 --profile insight --query 'items[?path==\`/zip\`].id'`, then `aws apigateway get-integration --rest-api-id <id> --resource-id <that id> --http-method POST --query uri` (`<id>` is `kagyfmwcia` for prod, `README.md:11`) | the URI ends `function:insight-order-archiver-prod-zip/invocations`, with no `:<version>` or `:<alias>` after the function name (row 17 of §1.2). Then the gateway serves `$LATEST` and row 3's checksum is the serving code. A qualifier means the release must publish and route that version, and row 3 is read for it (S0-A §H.7). |
-| 2 | The build block and the three container lines | the four lines as commented; four versions printed; both test files pass, B45 and B49 included |
-| 3 | After: row 1's first command again | `CodeSha256` equals the build block's last line; `LastModified` is the release time |
-| 4 | `curl -s -X POST <prod endpoint> -d 'not json'`, no header, no credential | 400 `{"error": "Invalid params"}`. Before the release the same request echoes its body. It sends no mail on either side (P04, B31), so it is safe to run and shows the new code is what the gateway serves. |
-| 5 | **A fresh archive through the Rails path.** Pick an order and ask for a ZIP it has not built: the ZIP's key ends `_<size suffix><compliance suffix>_<order token>.zip` (`order_zip.rb:137–140`), one object per order, size and bundle, so the `print` size or an MLS bundle of an order that has only ever been downloaded at `web` is absent. Before: `aws s3api list-objects-v2 --bucket insgt-zip --profile insight --query "Contents[?ends_with(Key, '_<order token>.zip')].[Key,LastModified]"`. Then download that size and bundle from the order's download page. After: the same listing. | before, no key for that size and bundle; the page shows pending, then the ZIP arrives and opens; after, a new key whose `LastModified` is later than row 3's release time. That is `sharp`, `archiver` and the upload running in the new package. A ZIP that already exists with a current version is reused (`order_zip.rb:33–46`, P10) and proves nothing; an order with an edited photo also rebuilds, since the version is a digest of filenames and S3 versions (`:84–90`). |
-| 5a | The ops raw-photos ZIP button, pressed once before the release and once after | not a success check. It sends the user's JWT, and the manifest endpoint wants the service token inside the header (`order_zip.rb:21`), so by source it is a 401 and the snackbar. Expected: the same result both times, and after the release no mail for it. Dan's mailbox search for pairs of `Insight Order Archiver Error` mails with status 401 answers whether it has been failing, without a press (plan gate, item 7). |
-| 6 | Counts only, never text, from `aws logs filter-log-events --log-group-name /aws/lambda/insight-order-archiver-prod-zip --start-time <epoch ms> --filter-pattern '<pattern>' --query 'length(events)'`. Once before the release over the previous day, and once a day after it, for each pattern: `"Bearer"`, `"notification_failed"`, `"downstream_client_error"`, `"UnhandledPromiseRejection"`, `"Task timed out"` | After: `"Bearer"` 0. `"notification_failed"` 0, or each one explained. `"UnhandledPromiseRejection"` 0; before, it counts what P13 has been costing. `"downstream_client_error"`: the number of refused manifest calls; this line is now the only signal of a wrong service token, because a 4xx mails nobody and Rails ignores this Lambda's answer. More than the ops button's presses (row 5a) means the Rails path is being refused. `"Task timed out"`: no change expected; it is the upper bound on the stream-failure hang and sets that follow-up's priority. |
-| 7 | The support mailbox, as mail arrives on its own | every `Insight Order Archiver Error` after the release is the JSON of D2 and nothing else; none for a 4xx; never two for one invocation id |
+**Dev first, for rows 1–4 only.** If row 0 finds a dev function, it gets the same archive first (the stage is in the function's configuration, not in the zip; reasoned, not run), and rows 1, 1a, 3 and 4 are run for it with its function name and API id. Row 4 on dev shows the new package loading in Lambda before prod sees it, and needs no tunnel. Dev is not redeployed, and nothing about it is changed, to make a mail arrive.
 
-**The `dev` stage, if row 0 finds one.** It is not isolated (§1.6): same buckets, same support address, and its API is a tunnel. The notifier's only end-to-end run before a real incident is therefore conditional. With Dan's dev API running behind the tunnel the stage names: one `POST` with a real dev order id and no `Authorization` header is a Rails 500 (row 14 of §1.2), so one mail in the new format, text only, six fields at most. With the tunnel down the manifest call gets ngrok's own answer; a 4xx from it is `downstream_client_error` and no mail, which shows the suppression and the log line and says nothing about the notifier. Never on prod (S0-A §E.12).
+Every command below was written to run as it stands in zsh or bash: a query is double-quoted with its literals in single quotes, and nothing relies on word splitting. None has been run (§13, item 7).
+
+**Row 0 — what is deployed. Before anything.**
+
+```bash
+aws lambda list-functions --region us-west-1 --profile insight --no-cli-pager --output table \
+  --query "Functions[?contains(FunctionName, 'archiver')].[FunctionName,LastModified,Runtime]"
+aws apigateway get-rest-apis --region us-west-1 --profile insight --no-cli-pager --output table \
+  --query "items[].[id,name]"
+```
+
+Expected: `insight-order-archiver-prod-zip` and the `kagyfmwcia` API. A `insight-order-archiver-dev-zip` function and its API id, if one is deployed: the id settles which of `4qz0unbu37` and `jpw4vmyxxi` is real (§1.6), and a dev stage Dan is not using is removed or disabled (§1.6). The filter is on `archiver`, so the same listing shows whether any `insight-raw-archiver-*` function is deployed, which decides the ops buttons' follow-up (§1.6).
+
+**Row 1 — the revision that is live. Before.**
+
+```bash
+aws lambda get-function-configuration --function-name insight-order-archiver-prod-zip \
+  --region us-west-1 --profile insight --no-cli-pager --output json \
+  --query "{CodeSha256:CodeSha256,RevisionId:RevisionId,LastModified:LastModified,Runtime:Runtime,Architectures:Architectures}"
+aws lambda list-aliases --function-name insight-order-archiver-prod-zip \
+  --region us-west-1 --profile insight --no-cli-pager --output json \
+  --query "Aliases[].[Name,FunctionVersion]"
+```
+
+Expected: `CodeSha256` is `hbwhrdgx24eEo+vylsuJYR6uqj8vW5CSt+/wwTVSfAA=`, `LastModified` on 2026-10-27, `nodejs22.x`, `x86_64`, and `[]` for the aliases. Then `$LATEST` holds `98167ec0`'s handler. Anything else: the deployed handler is compared with the base before promoting (S0-A §H.3).
+
+**Row 1a — what the gateway invokes. Before, per live stage.** `kagyfmwcia` is prod (`README.md:11`); for dev, the id row 0 found.
+
+```bash
+API_ID=kagyfmwcia
+RESOURCE_ID=$(aws apigateway get-resources --rest-api-id "$API_ID" --region us-west-1 --profile insight \
+  --no-cli-pager --output text --query "items[?path=='/zip'].id")
+aws apigateway get-integration --rest-api-id "$API_ID" --resource-id "$RESOURCE_ID" --http-method POST \
+  --region us-west-1 --profile insight --no-cli-pager --output text --query "uri"
+```
+
+Expected: the URI ends `function:insight-order-archiver-prod-zip/invocations`, with no `:<version>` or `:<alias>` after the function name (row 17 of §1.2). Then the gateway serves `$LATEST` and row 3's checksum is the serving code. A qualifier means the release must publish and route that version, and row 3 is read for it (S0-A §H.7).
+
+**Row 2 — the build block and the three `smoke` lines.** Expected: the build lines as commented, the two `handler.js` checksums equal; four versions printed; both test files pass, B45 and B49 included.
+
+**Row 3 — the revision after the release.** Row 1's first command again. Expected: `CodeSha256` equals the build block's last line; `LastModified` is the release time.
+
+**Row 4 — the gateway serves the new code.** No header, no credential.
+
+```bash
+curl -s -X POST https://kagyfmwcia.execute-api.us-west-1.amazonaws.com/prod/zip -d 'not json'
+```
+
+Expected: `{"error":"Invalid params"}`, status 400. Before the release the same request echoes its body. It sends no mail on either side (P04, B31), so it is safe to run and shows the new code is what the gateway serves.
+
+**Row 5 — a fresh archive through the Rails path.** Pick an order and ask for a ZIP it has not built: the ZIP's key ends `_<size suffix><compliance suffix>_<order token>.zip` (`order_zip.rb:137–140`), one object per order, size and bundle, so the `print` size or an MLS bundle of an order that has only ever been downloaded at `web` is absent. Run the listing, download that size and bundle from the order's download page, and run the listing again.
+
+```bash
+ORDER_TOKEN='PASTE-THE-ORDER-TOKEN'
+aws s3api list-objects-v2 --bucket insgt-zip --profile insight --no-cli-pager --output table \
+  --query "Contents[?ends_with(Key, '_${ORDER_TOKEN}.zip')].[Key,LastModified]"
+```
+
+Expected: before, no key for that size and bundle; the page shows pending, then the ZIP arrives and opens; after, a new key whose `LastModified` is later than row 3's release time. That is `sharp`, `archiver` and the upload running in the new package. A ZIP that already exists with a current version is reused (`order_zip.rb:33–46`, P10) and proves nothing; an order with an edited photo also rebuilds, since the version is a digest of filenames and S3 versions (`:84–90`).
+
+**Row 5a — the ops raw-photos ZIP button, pressed once before the release and once after.** Not a success check. It sends the user's JWT, and the manifest endpoint wants the service token inside the header (`order_zip.rb:21`), so by source it is a 401 and the snackbar. Expected: the same result both times, and after the release no mail for it. Dan's mailbox search for pairs of `Insight Order Archiver Error` mails with status 401 answers whether it has been failing, without a press (plan gate, item 7).
+
+**Row 6 — log counts. Counts only, never text.** First the log group's retention, then one count per pattern. The before-counts for `UnhandledPromiseRejection` and `Task timed out` cover 90 days or the retention, whichever is shorter: at this volume one day is almost always 0 and sets no priority.
+
+```bash
+LOG_GROUP=/aws/lambda/insight-order-archiver-prod-zip
+aws logs describe-log-groups --log-group-name-prefix "$LOG_GROUP" --region us-west-1 --profile insight \
+  --no-cli-pager --output text --query "logGroups[].[logGroupName,retentionInDays]"
+
+count() { aws logs filter-log-events --log-group-name "$LOG_GROUP" --region us-west-1 --profile insight \
+  --no-cli-pager --output json --start-time "$(( ( $(date +%s) - $1 * 86400 ) * 1000 ))" \
+  --filter-pattern "\"$2\"" --query "length(events)"; }
+
+# Before the release. DAYS is 90, or retentionInDays if that is smaller; None means the group never expires, so 90.
+DAYS=90
+count "$DAYS" "UnhandledPromiseRejection"
+count "$DAYS" "Task timed out"
+count 1 "Bearer"
+
+# One day after the release.
+count 1 "Bearer"
+count 1 "notification_failed"
+count 1 "downstream_client_error"
+count 1 "UnhandledPromiseRejection"
+count 1 "Task timed out"
+```
+
+`count <days> <text>` prints one number: the events of the last `<days>` days that contain the text. Expected after: `Bearer` 0. `notification_failed` 0, or each one explained. `UnhandledPromiseRejection` 0; before, it counts what P13 has been costing. `downstream_client_error`: the number of refused manifest calls; this line is now the only signal of a wrong service token, because a 4xx mails nobody and Rails ignores this Lambda's answer. More than the ops buttons' presses (row 5a) means the Rails path is being refused. `Task timed out`: no change expected; the 90-day count is the upper bound on the stream-failure hang and sets that follow-up's priority.
+
+**Row 7 — the support mailbox, as mail arrives on its own.** Every `Insight Order Archiver Error` after the release is the JSON of D2 and nothing else; none for a 4xx; never two for one invocation id.
+
+**The mail row on `dev`, only if it costs nothing.** The dev stage is not isolated (§1.6): same buckets, same support address, and its API is a tunnel hostname fixed when the stage was deployed. The notifier's one end-to-end run before a real incident is therefore conditional: only if row 0 finds a dev stage, Dan keeps it, and his dev API is already running behind the hostname that stage names. Then one `POST` with a real dev order id and no `Authorization` header is a Rails 500 (row 14 of §1.2), so one mail in the new format, text only, six fields at most. With the tunnel down the manifest call gets ngrok's own answer; a 4xx from it is `downstream_client_error` and no mail, which shows the suppression and the log line and says nothing about the notifier. Dev is not redeployed for this. Never on prod (S0-A §E.12).
 
 **What S0-A §I.2 requires for S0-A.3.** §I.2 is a separate investigation under §K rows B-2 and B-3, and this slice performs none of it. What the survey adds: P01 measured the caller's `Authorization` value in the first mail of every failed manifest call. On the Rails path that value is `Bearer <the service token>` (`order_zip.rb:124`); on the ops path it is an admin's JWT, which carries no `exp` (S0-A §I.2). So every manifest failure since the notifier existed may have put one or the other in the support mailbox. §I.2's order is: record this release's checksum and time (row 3); count the mails by subject and date without copying bodies; classify which credential each class holds; then decide. It does not order a rotation by itself. If the count finds a Rails-path mail, the service token was exposed, and §I.2's remedy is a "separately approved coordinated replacement of the stored/expected token and all consumers". That step is Dan's, and **it follows row 4**: a token rotated while the old code is live is mailed again on the next failed manifest call. The consumers named in the workspace: Rails reads the parameter on both sides, sending and checking (`order_zip.rb:17–21`, `:113–124`), and `prod-insight-rails-jwt` is named in the `serverless.yml` of insgt-import, insgt-order-archiver, insgt-photographer-uploader, insgt-raw-archiver, insgt-resource-downloader and insgt-site-sls. For a user's JWT the remedy is that user's `version` (§I.2). The mails already in the mailbox are the other half: §I.2's inventory, access and disposal steps.
 
@@ -361,15 +457,16 @@ Replacing the entrypoint means `/var/runtime/bootstrap` never runs, and that scr
 | CloudWatch | nothing on a failure, or SendGrid's response body | one JSON line per failed invocation; a second if the mail failed or was skipped |
 | A caller whose request fails | `Could not get resources: <the API's or the network's message>`; `Error uploading to S3: <message>`; `Invalid params: <parser message>`; a stack in development | `Could not get resources`; `Error uploading to S3`; `Invalid params`; `Internal server error`. Same statuses. |
 | A caller whose request fails unexpectedly | an immediate answer | the same answer up to about two seconds later (D10) |
-| Anyone pressing the raw-photos ZIP button in ops, if it answers 401 as the source says (row 5) | two mails per press, the first carrying that admin's JWT | no mail |
+| Anyone pressing a ZIP button in ops (the raw-photos page or the daily-tasks dashboard), if it answers 401 as the source says (row 5a) | two mails per press, the first carrying that admin's JWT | no mail |
 | Dan, when the service token in Rails is wrong | two mails per attempt | no mail: a 401 is expected. The `downstream_client_error` lines are the signal (S0-A §E.8). |
 
 **Recovery** is S0-A §E.13: forward-fix, never the raw notifier. The containment build makes `sendErrorNotification` return before the SSM read and changes nothing else; the log lines stay.
 
 ## 10. Write-back
 
-- S0-A document, version 4, with a change-log line and these amendments: §E.1, the measured table of §1.3 in place of the inferred one, and what P13 can cost: Lambda's Node runtime treats an unhandled rejection as fatal, and because today's sends are not awaited it can surface in the next invocation on that environment (AWS sources, per Dan; not tested on `nodejs22.x`); §E.5, the stream-failure row corrected: a stream failure does not reach the upload catch; §E.6, D2–D10 as built; §E.9, D1 and D17; §G, items 1–3 not met and D13, with §9's `--network none` run recorded as the only real egress denial; §E.11, the SDK is the runtime's and the artifact carries the tests (D14); new follow-ups from §1.6, and these two:
-  - **The stream-failure hang.** First step: reproduce P22 and P23 against the real `@aws-sdk/lib-storage` `Upload` over a synthetic transport. Its priority is §9 row 6's `"Task timed out"` count.
+- S0-A document, version 4, with a change-log line and these amendments: §E.1, the measured table of §1.3 in place of the inferred one, and what P13 can cost: Lambda's Node runtime treats an unhandled rejection as fatal, and because today's sends are not awaited it can surface in the next invocation on that environment (AWS sources, per Dan; not tested on `nodejs22.x`); §E.5, the stream-failure row corrected: a stream failure does not reach the upload catch; §E.6, D2–D10 as built, the seventh response literal of D6 included; §E.9, D1, D17 and the two exports of D18; §G, items 1–3 not met and D13, with §9's `--network none` run recorded as the only real egress denial; §E.11, the SDK is the runtime's and the artifact carries the tests (D14); new follow-ups from §1.6, and these two:
+  - **The stream-failure hang.** First step: reproduce P22 and P23 against the real `@aws-sdk/lib-storage` `Upload` over a synthetic transport. Its priority is §9 row 6's 90-day `Task timed out` count. It carries the stored-then-served archive of §1.6.
+  - **The ops ZIP buttons**, and **an unused dev stage** (§1.6).
   - **A metric filter and alarm on `downstream_client_error`.** S0-A §H's monitoring table lists the archiver's category counts as "proposed application logs" and nothing reads them; after this slice that line is the only signal of a wrong service token.
 - `docs/architecture/s0-a-security-hotfixes-codebase-notes.md`: the S0-A.3 section.
 - `docs/architecture/reviews/<date>-slice-s0-a-3-insgt-order-archiver.md`.
@@ -403,10 +500,10 @@ Also decided: the second plan-review round is accepted as not run. B49 is added 
 1. Every expected value in §4 marked "reasoned". Each is run on the base in U0 or as a unit's red.
 2. What is deployed (§1.1). §9 row 1.
 3. That the runtime's SDK honours `abortSignal` and `maxAttempts: 1` as 3.957.0 does, and its version. B45 in the Lambda image (§9) is the check; it has not run.
-4. ~~That `sgMail.setTimeout` bounds connection time.~~ Measured by Dan outside the repo: the real 7.7.0 client with `setTimeout(1000)` and a connect that never completes rejects with `ECONNABORTED` at about 1,025 ms. B49 pins it on the locked versions; it has not run here yet.
+4. ~~That `sgMail.setTimeout` bounds connection time.~~ Measured by Dan outside the repo: the real 7.7.0 client with `setTimeout(1000)` and a connect that never completes rejects with `ECONNABORTED` at about 1,025 ms. B49 pins it on the locked versions and passes in the container (about one second).
 5. What the Lambda runtime does with the unhandled rejection of P13: fatal, and able to surface in the next invocation, per AWS sources cited by Dan; not tested on `nodejs22.x`. §9 row 6's `"UnhandledPromiseRejection"` count is the observation.
 6. That the real `Upload` hangs as the stub does in P22 and P23.
-7. That the Lambda image needs `NODE_PATH` set once its entrypoint is replaced; harmless if it already is. And §9's `npm ci` with platform flags (npm 10.9.9 has `os`, `cpu` and `libc` settings; the install was not run), `npx serverless package`, and the `docker` line with its image and entry point. None was run.
+7. That the Lambda image needs `NODE_PATH` set once its entrypoint is replaced; harmless if it already is. And §9's `npm ci` with platform flags (npm 10.9.9 has `os`, `cpu` and `libc` settings; the install was not run), `npx serverless package`, and the `docker` line with its image and entry point. None was run. The same for every `aws` command of §9 as rewritten after the verification gate, and for the `count` function's pagination: with `--output json` the CLI applies `--query` to the merged pages (from the CLI's documented behavior, not run).
 8. That no alias exists and the gateway invokes `$LATEST`. True of the local template (row 17 of §1.2); §9 rows 1 and 1a are the live check.
 9. That `net.Socket.prototype.connect` and `dns.lookup` are the only ways out of the test process (D13). Enough for the clients this handler could load; not a sandbox.
 10. The probe's stub upload consumes its body to the end; the real one uploads in parts. P20's listing is of the stub's bytes.
@@ -431,3 +528,16 @@ One round. Codex `gpt-6-astra`, reasoning effort `max`, sandbox `danger-full-acc
 | P9 | major | Fixed; §12, 7 | Verified at `apps/insgt-ops/src/app/raw-photos/store/raw-photo.service.ts:56–58` and `order_zip.rb:21`. §9 row 5 uses the Rails path for success. |
 
 On the open questions the review said: keeping the hang (question 1) conflicts with nothing, since S0-A §E.5 speaks of failures "handled by the upload catch"; shipping the tests (question 2) conflicts with nothing; the new log lines (question 5) conform. Challenges to logged decisions: none.
+
+## 15. Changes at the verification gate, 2026-12-18
+
+Dan's reply approved continuing after two things: settle `Unknown error`, and bring this plan to the code as built in one commit. What changed here:
+
+- **D10:** the abort timer is accepted, and its reason is now Dan's measurement, not reasoning. **D17** reworded: its old reason named `AbortSignal.timeout`, which the handler no longer uses.
+- **D2, D7:** the two implementation decisions the plan had not pinned (`httpStatus` only 400 or 500; a new params object) are pinned, with B47's second example as D2's proof. Serverless 4.45.0 was already in §9.
+- **D6, D18, B50:** `Unknown error` is kept and pinned, not removed (reason in D6). Its own commit in the archiver repo, as the gate required for a code change.
+- **B49:** two examples after it show the socket guard is back, also when the swapped example fails.
+- **§4's break table** is as run. Two differences from the plan as approved: U3's listener break was run as "drop the flag", and U4 has one extra run (`u4-allowlist`). The earlier report's "23" was a miscount of 25.
+- **§9** is rewritten so each command runs as written in zsh: `smoke()` in place of `$RUN`; row 0 filtered on `archiver`; no escaped backticks; every command in a fenced block; row 6's before-counts over 90 days or the retention, with the retention read; the ops row of the last table cites row 5a. Dev-first is for rows 1–4 only.
+- **§1.6** gained the stored-then-served archive, the ops ZIP buttons as a defect with its follow-up, and the consequence of a deployed dev stage with its follow-up.
+- **Other decisions made in implementation, for the write-back:** `Promise.resolve()` around `archive.finalize()`, so a `finalize` that returns no promise cannot throw on `.catch`; B45 and B49 were red before U5 because nothing awaited the notification, not for the reasons the plan first gave (§4).
