@@ -291,6 +291,7 @@ In insgt-api, on `fix/s0-a-2-auth-logging`, one unit each, messages per `git-com
 13. `fix: sanitize reset-mail delivery failures` — U7, D15, B38–B42
 14. `fix: sanitize prepay notification delivery failures` — U8, B43
 15. `fix: filter array and child spellings of username and scheduler` — B44
+16. `refactor: wrap long lines in the auth logging changes` — rubocop, no behavior
 
 Commits 13 and 14 were rebuilt by cherry-pick after the review's second round, to drop the subscriber commit that had sat before them (`a33581bd`; then `6902dd15` and `06e21fe1`). Nothing had been pushed.
 
@@ -422,3 +423,23 @@ One round. Codex `gpt-6-astra`, reasoning effort `max`, sandbox `danger-full-acc
 | P13 | minor | Fixed | §9 gains the before-and-after table and drops "about the same rate". |
 
 Challenges to logged decisions: none raised.
+
+## 15. Adversarial review
+
+Two rounds of `predeploy-review-rails` with Codex; the record is `docs/architecture/reviews/2026-12-18-slice-s0-a-2-insgt-api.md`. Round 1 read `c665a881`, round 2 read `06e21fe1`, final HEAD `a765c7f9`. The changes made in answer to round 2 (dropping the subscriber, `at_production_log_level`, B44, and a lint pass) have not been read by a reviewer.
+
+**Example counts, commit by commit.** The suite had 2373 examples at `950e0e1f`.
+
+| Commit | Examples | The example that was red before the fix |
+|---|---|---|
+| `11057537` | 2374 (+1, B31) | B27, B29 and the new B31: the message ended at the attempt count |
+| `c665a881` | 2375 (+1, B32) | none on the base; the deliberate break turned all nine in the file red |
+| `b18c702e` | 2375 | six: both rendered-500 route examples, "keeps the backtrace of the original error", and the three mailer build-failure examples |
+| `ff2674d7` | 2376 (+1, B34) | B34: `S0A_QUERY_02 is in the logged path` |
+| `6feb2eb0` | 2375 (three hook examples became two) | the new B35: `undefined method 'without_network'` |
+| `d34eb4cc` | 2375 | comments only |
+| `f007ffef` | 2380 (+5, B38–B42) | B38, B39, B41, B42: the raw `Net::SMTPFatalError`. B40 was green before and after |
+| `1c5683aa` | 2381 (+1, B43) | B43: the chain was `[NameError, Net::SMTPFatalError]` |
+| `3b296bdc` | 2382 (+1, B44) | B44: `S0A_QUERY_04 is in the logged path` |
+| `a765c7f9` | 2382 | lint only |
+
