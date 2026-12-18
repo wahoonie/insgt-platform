@@ -554,3 +554,42 @@ Checks 1 and 4–7 of the brief returned no findings.
 - 2026-12-18 — writers of the reset columns listed (§1.6 item 11): no path leaves a token NULL with `reset_at` set.
 - 2026-12-18 — `lib/app_jwt.rb` probed and recorded as found and left (§1.6 item 12): no bypass; two inputs raise.
 - 2026-12-18 — Honeybadger item of §16.9 closed; `rate_limit` at `sessions_controller.rb:29–30` confirmed to cover `reset_password` alone.
+
+---
+
+## 17. Adversarial review: what it added and what it left (2026-12-18)
+
+The review record is `docs/architecture/reviews/2026-12-18-slice-s0-3-insgt-api.md`. This section holds what changes the plan.
+
+### 17.1 Boundary cases added by round 1's fixes
+
+| # | Case | Expected | Proof |
+|---|---|---|---|
+| B36 | `PUT /users/self/update_password` with `user` a string, an array or a number, and with no `user` | 400 each; no mail; token and password unchanged | spec — `users_update_password_spec.rb`, "answers 400 when user is not an object, and changes nothing" |
+| B37 | `PUT /users/reset_password` with `user` not an object | 400; no mail, no token set | spec — `users_reset_password_spec.rb`, "answers 400 when user is not an object, and sends nothing" |
+| B38 | `Email.user_address` for an address whose only row is deleted | the deleted row is returned (D9: the scope adds no status filter) | spec — `email_user_address_spec.rb`, "returns a deleted row" |
+
+Red before the change: B36 and B37 were `NoMethodError: undefined method 'permit' for an instance of String`, a 500 an anonymous caller could ask for on both routes. The change is `params.expect` in `find_update_password_user` and `reset_password_params` (`users_controller.rb:253`, `:223`), which answers a wrong shape as it already answered a missing `user`. Deliberate breaks: restore `require(...).permit(...)` → B36 and B37 red; add `.active` to the scope → B38 red. The 400 does not depend on the address, so it tells a caller nothing about an account.
+
+B24 lost a stub (`allow(Notifier)…and_call_original`) that replaced the group's expectation that no mail is sent. No expectation changed.
+
+Counts after the review: 6 Scope items, 8 Acceptance lines, 39 boundary cases (the 36 of §16.5 and B36–B38); 53 rows.
+
+### 17.2 Found by the review and left, with where each goes
+
+1. **A deleted email row can shadow an active one (Codex round 1, finding 2; measured, *dev DB*, `evidence/review-r1-deleted-row-measure.txt`).** `find_reset_password_user` takes `.first` of the matching rows, the lowest id, as it did before this slice with `ILIKE`. For 12 addresses the lowest-id row is deleted while another user holds the address on an active row. In none of the 12 is the deleted row's owner still active, so the mail has no active primary address to go to and the 12 active users get no reset mail and a 200. 307 addresses are held only by deleted rows. Not changed by this slice: the behavior is the base's, and a status filter in this lookup is outside what the engineer allowed. **Open question for the engineer** (final report): a filter on the sender's lookup, as its own change.
+2. **The sender still answers 500 when delivery fails and 200 for an unknown address, and its duration depends on the address (finding 1).** S0-A.2 B41 pins the 500 on purpose; the timing was handed to S1 with Q4 (item 2 of §1.6). Unchanged by this slice.
+3. **Two overlapping requests with one valid link can both succeed (finding 3).** The lookup and the save are not one transaction. Reachable only by the holder of a valid link. Read, not run here. For S1, with the signed-token evaluation, which removes the stored token.
+4. **With a valid link, an omitted, blank, array or hash password answers 200 with a JWT, uses the link up and keeps the old password; a number or a NUL raises (finding 4).** Base behavior in `update_password` after the before-action, reachable only with a valid link. Read, not run here. A follow-up of its own: it needs a decision on the refusal's text and on whether the link survives it.
+5. **An active user with a primary address and no account gets a 500 from the sender (Codex round 2; read at `app/mailers/notifier.rb:34`, measured, *dev DB*, `evidence/review-r2-accountless-measure.txt`).** `user.accounts.first.scheduler` raises on nil; the mailer's rescue retries with a sleep and then raises, after `reset_password!` has already rotated the token. So for these users `PUT /users/reset_password` answers 500 against 200 for an unknown address, and they cannot get a reset mail at all. 25 of 4346 active users with an active primary address are in this state; 1 of them holds a reset token. Base behavior in a file this slice does not touch, and every example of this slice builds its user with an account. Not fixed here: the slice's scope is `update_password`, the exact match and the removed route. **Open question for the engineer** (final report): `accounts.first&.scheduler` with a request example for a user without an account, as its own small fix.
+
+### 17.3 Review rounds
+
+Two rounds, the skill's limit. Round 1 read `98e9f8c0`; three commits followed (`091b835c`, `3247b353`, `0edd3b52`). Round 2 read `0edd3b52`, the final HEAD, and returned one finding, item 5 above, in base code outside the diff. Nothing in the diff was changed after round 2.
+
+### 17.4 Change log, continued
+
+- 2026-12-18 — adversarial review round 1: B36–B38 added through the loop; B24's stub removed; counts 6 + 8 + 39 = 53. Four findings recorded as left (§17.2 items 1–4).
+- 2026-12-18 — adversarial review round 2: one finding, in base code, recorded as left (§17.2 item 5). No code change.
+- 2026-12-18 — write-back: codebase notes section, dated lines in `s0-a-2-auth-logging.md`, review record.
+

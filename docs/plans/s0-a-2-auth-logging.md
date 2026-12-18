@@ -46,6 +46,8 @@ Paths below are relative to `apps/insgt-api` unless prefixed. `gems:` is `/home/
 | 16 | `app/models/user.rb:101` | `Notifier.send_reset_password_email(...).deliver_now`. The rescue of row 10 wraps the mailer action, which only builds the message; `deliver_now` sends it afterwards (`gems:actionmailer-8.1.4.1/lib/action_mailer/message_delivery.rb:125`), so an SMTP error leaves here raw, into the exception log and Honeybadger. Reached by `PUT /users/reset_password` (`users_controller.rb:129`) and by `PUT /users/self/update_password` with a missing or expired token (`:243`, `:250`). `PUT /sessions/reset_password` (`sessions_controller.rb:104`) never reaches it: for a matching email it raises `NoMethodError` at `:181` (`email.user_id`; `Email` has no such method) before the token is set (`evidence/u7d-sessions-route-probe.txt`). | Yes |
 | 17 | `app/models/order.rb:1114–1120` | `send_prepay_notification` delivers the notification mail and rescues `StandardError`, but the rescue names `order`, `order_event_tag` and `failure`, none of which exists there, so it raises `NameError` with the delivery error as its cause. The cause chain goes to the exception log and Honeybadger whole. | Yes, run: `evidence/u8-red.txt` |
 
+2026-12-18: `PUT /sessions/reset_password` was removed by S0.3 U5 (`docs/plans/s0-3-update-password-oracle.md` §16). The `NoMethodError` row 16's follow-up describes no longer exists; the path answers 404.
+
 **Rows 12 and 13 (U6), surveyed after the gate.**
 
 - Callers: `send_notification_email` from `app/models/notification.rb:225` and `app/models/order.rb:1114`; `send_invoice_email` from `notification.rb:223`. All three call `deliver_now`.
@@ -223,6 +225,8 @@ Expected values are reasoned from S0-A §D.5 and the source at `2fcf30ec`. "Capt
 | B43 | `Order#send_prepay_notification`, delivery fails | `NameError` whose cause chain is `[NameError, RuntimeError]`; the `RuntimeError` is `Order#send_prepay_notification delivery failed: Net::SMTPFatalError` with `order.rb` in its locations; nothing the server said in any message of the chain or in a notice |
 | B44 | Query string `username[]=…&account[scheduler][]=…&account[scheduler][name]=…&account%5bscheduler%5d%5b%5d=…&account[scheduler_id][]=44&my_scheduler=…` (`3b296bdc`, review round 2) | no sentinel in `request.filtered_path`; `account[scheduler_id][]=44` and `my_scheduler=…` readable |
 
+2026-12-18: S0.3 replaced B42's example. `update_password` no longer sends mail (`docs/plans/s0-3-update-password-oracle.md` D3), so the example now asserts that an expired link does not reach delivery.
+
 ### Red, and the deliberate break, per unit
 
 | Unit | Red at the base, for this reason | Deliberate break after green |
@@ -269,6 +273,8 @@ Expected values are reasoned from S0-A §D.5 and the source at `2fcf30ec`. "Capt
 | A5 | No dependency, credential, schema or infrastructure change | check — `git diff --name-only <base>..HEAD` prints exactly the sixteen paths of §7. Rule: a manifest is a diff, not a behavior. |
 | A6 | Existing specs unchanged and green | check — full `bundle exec rspec`, exit 0; `git diff --name-status <base>..HEAD -- spec` shows only `A` lines. Rule: the skill's before-handoff check. |
 | B1–B44, less B36 and B37 | as §4 | spec — the file §4 assigns each; B32 and B33 in `sessions_logging_spec.rb` and the files B33 names; B34 and B44 in `auth_parameter_filtering_spec.rb`; B35 in `auth_logging_spec.rb` |
+
+2026-12-18: after S0.3, S10's routes are one route, `PUT /users/reset_password`. `update_password` sends nothing and `PUT /sessions/reset_password` is removed (`docs/plans/s0-3-update-password-oracle.md` D3, §16).
 
 ---
 
