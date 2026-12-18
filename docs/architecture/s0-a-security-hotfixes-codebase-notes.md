@@ -63,6 +63,52 @@ Lines are insgt-api at `a765c7f9` on `fix/s0-a-2-auth-logging` (base `2fcf30ec`,
 | `config/environments/production.rb:61` | `RAILS_LOG_LEVEL`. At `debug`, SQL binds, every mail and Action Mailer's failed-delivery line are logged. |
 | `config/environments/production.rb:109` | Loads `ActionMailer::Base` during environment configuration. An `ActiveSupport.on_load(:action_mailer)` block in an initializer therefore runs at once in production, before the autoloader is set up, and lazily everywhere else. |
 
-## S0-A.1 and S0-A.3
+## S0-A.1 — master password authentication guard
+
+Lines are insgt-api at `2442aa0f` on `fix/s0-a-1-master-password-guard` (base `f22cdfc2`, `master`). Not merged or deployed. The slice plan is `docs/plans/s0-a-1-master-password-guard.md`.
+
+### Production code
+
+| File and line | What it is | Slice |
+|---|---|---|
+| `app/controllers/sessions_controller.rb:1` | `require 'digest'`, for the master comparison. | S0-A.1 |
+| `app/controllers/sessions_controller.rb:47–65` | ARCHITECTURE NOTES above `create`: the order of its steps and the two invariants (no token without a matched user; a blank or missing side never matches). | S0-A.1 |
+| `app/controllers/sessions_controller.rb:68` | `submitted_password = params[:password]`, read once. Every later step uses this value; `create_params[:password]` is no longer read. | S0-A.1 |
+| `app/controllers/sessions_controller.rb:71` | The type guard: not a `String` is 422, before the query and before BCrypt. | S0-A.1 |
+| `app/controllers/sessions_controller.rb:75` | The NUL guard: a string holding a NUL is 422, before the query. | S0-A.1 |
+| `app/controllers/sessions_controller.rb:77–92` | The eligibility query. Not changed by this slice. | — |
+| `app/controllers/sessions_controller.rb:95` | The absent-user guard: no match is 422 before either password is tried. | S0-A.1 |
+| `app/controllers/sessions_controller.rb:97–102` | Ordinary password first; only its failure reaches the master predicate. Ordinary success clears the reset fields; master success does not. | S0-A.1 |
+| `app/controllers/sessions_controller.rb:167–169` | `user_not_authenticated?(user, submitted_password)`. One caller, `:97`. | S0-A.1 |
+| `app/controllers/sessions_controller.rb:179–188` | `master_password_authenticated?(submitted_password)`. The only reader of `ENV['ACCOUNT_PASSWORD']` in the app (`:180`); the other in the repo is `lib/tasks/cypress_users.rake:12`. Type, then `valid_encoding?`, then `blank?`, then `secure_compare` over SHA-256 digests. | S0-A.1 |
+
+### Spec support
+
+| File and line | What it is | Slice |
+|---|---|---|
+| `spec/support/master_password_configuration.rb:26` | `configure_master_password(value)`: stubs `ENV['ACCOUNT_PASSWORD']` (nil is the absent variable), counts reads, and makes `ENV.fetch` raise for that key. Included in request specs. | S0-A.1 |
+| `spec/support/master_password_configuration.rb:38`, `:42` | `master_password_reads`, `reset_master_password_reads`. | S0-A.1 |
+
+### Specs
+
+| File and line | What it is | Slice |
+|---|---|---|
+| `spec/requests/sessions_create_spec.rb` | `POST /sessions`: 97 examples, B1–B33 and B38–B43 of the plan, each marked with its B number in a comment. | S0-A.1 |
+| `spec/requests/sessions_create_spec.rb:35–65` | `install_request_spies` and `sign_in`. Counts of `JWT.encode`, `BCrypt::Engine.hash_secret`, `User.joins` and `secure_compare` are reset per request. | S0-A.1 |
+| `spec/requests/sessions_create_spec.rb:83` | `seeded_row_state`: gives the reset fields values before a refusal's snapshot, so "unchanged" is never nil compared with nil. | S0-A.1 |
+| `spec/requests/sessions_create_spec.rb:589` | The example that pins the `username` defect. A fix of `username` changes it. | S0-A.1 |
+| `spec/requests/sessions_authentication_compatibility_spec.rb` | `verify`, `check_verify` and earlier tokens with the master password unset, empty and set: 13 examples, B34–B37. | S0-A.1 |
+
+### Left as found, and why it matters to the next slice
+
+| File and line | What it is |
+|---|---|
+| `app/controllers/sessions_controller.rb:190–198` | `create_params`. Calls `gsub` on `params[:username]` with no type check and is evaluated six times in `create`. Its `:password` key is now unread. Any digit in the identifier selects the phone branch. |
+| `app/controllers/sessions_controller.rb:200–210` | `require_params` and `missing_required_params?`: defined, wired to nothing. |
+| `app/controllers/sessions_controller.rb:122` | `check_verify`'s own `render_not_authenticated if user.blank?`. Older than this slice, and the same text as `:95`. |
+| `app/controllers/sessions_controller.rb:230` | `email.user_id` in `find_reset_password_user`: `PUT /sessions/reset_password` still raises. |
+| `docs/plans/impersonation.md` | Removes the master branch this slice guards, and has to rebase on it. |
+
+## S0-A.3
 
 Not implemented. No entries.
