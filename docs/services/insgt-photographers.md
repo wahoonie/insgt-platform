@@ -66,7 +66,7 @@ Deployment is manual S3 + CloudFront:
 | Production | `insgt-apps` (`photogs/`) | `d1qiv85gf0dc85.cloudfront.net` | `E2KY09NFQ8WLK0` |
 | Staging | `insgt-photogs-staging` | `d2jzvci8yy97l3.cloudfront.net` | `E10KWT3DJUF653` |
 
-Last known-good rollback target: `1797651866` (insgt-photographers `b08f0043`, 5.6.0, deployed 2026-12-19). Before that: `1754944302`.
+Last known-good rollback target: `1797651866` (insgt-photographers `b08f0043`, shipped as 5.7.0, deployed 2026-12-19). Before that: `1754944302`.
 
 ## AB 723 Impact
 None directly. This app shows photographers their own shoot schedule and does not deliver photos to agents or buyers, so no disclosure surface exists here. Alteration work happens downstream in processing (insgt-ops) and delivery (insgt-app).
