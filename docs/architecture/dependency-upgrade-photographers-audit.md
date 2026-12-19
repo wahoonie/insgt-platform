@@ -79,6 +79,25 @@ After P2 (trial), 30 advisories, each reached through exactly one package:
 
 **Cypress (F4).** On `main` it reaches 19 advisories, 6 only through it (2 critical among the 19: cross-spawn and form-data, both cleared by PS's `npm audit fix`). After PS it reaches 8, 7 only through it (extract-zip ×2 high; qs ×4, uuid moderate); after P2, the same 7. The repo has 11 Cypress specs (`cypress/`) and the e2e target in `angular.json`; nothing in the deploy path runs them, and v10 replaced the smoke with §6's manual checklist. Not removed: that is the engineer's decision. `@tailwindcss/typography` carries 1 (moderate). It is loaded by `src/styles.css:26`, but no `prose` class appears in a template.
 
+## P1 re-run
+
+Run 2026-12-19 on insgt-photographers `b5f1e31` (P1's HEAD), against design A6.
+- Results: 31 advisories, 0 critical, 0 production; the vulnerable packages split 0 critical, 1 high, 19 moderate. That is the plan's expected count, and the advisory set equals the lock-only trial's.
+- Cleared since PS: commit 2 (Cypress) cleared 7: extract-zip ×2, qs ×4 and uuid. Commit 7 (Angular 21) cleared the critical vite advisory. No commit added one.
+- What remains:
+  - 22 `tar` advisories (21 high), through `@angular/cli` 21's `pacote` and through Tailwind 4.1.11's oxide. Angular 22 and Tailwind 4.3.5 together clear them (P2, design v13).
+  - 8 moderate advisories that only Angular 22 clears.
+  - 1 through `@tailwindcss/typography`.
+
+| Top-level package | Advisories reached | Only through it | crit / high / mod / low |
+| :-- | --: | --: | :-- |
+| @angular/cli | 27 | 4 | 0 / 21 / 6 / 0 |
+| @tailwindcss/postcss | 22 | 0 | 0 / 21 / 1 / 0 |
+| @angular/build | 4 | 3 | 0 / 0 / 4 / 0 |
+| @tailwindcss/typography | 1 | 1 | 0 / 0 / 1 / 0 |
+| @angular-eslint/schematics | 1 | 0 | 0 / 0 / 1 / 0 |
+| @angular/compiler-cli | 1 | 0 | 0 / 0 / 1 / 0 |
+
 ## Every advisory on `main`
 
 | # | Advisory | Severity | Scope | Package (vulnerable range) | Top-level that pulls it in | Cleared by |
