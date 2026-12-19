@@ -1,7 +1,7 @@
 # Legacy photo thumbnails: UTF-8 image handler URLs
 
 **Repos:** `insgt-ops`, `insgt-app`, `insgt-photographers`, `insgt-disclosure-gallery`. One commit in each. No API change, no migration, and no deploy ordering between repos.
-**Status:** not started. Planned 2026-11-25. The adversarial pass (architecture-planning Phase 4) has not run.
+**Status:** slice 3 (insgt-photographers) built 2026-12-19 on `fix/legacy-photo-utf8`, not yet merged or deployed. Slices 1, 2 and 4 not started. Planned 2026-11-25. The adversarial pass (architecture-planning Phase 4) has not run.
 **Counts:** every count comes from the dev database, which is a production restore whose newest photo is 2026-11-18 16:04 UTC. Queried 2026-11-25; the queries are under [Queries](#queries).
 
 ## Background
@@ -145,6 +145,7 @@ Their keys are ASCII by construction, so the output does not change either way (
 **D3. Ship photographers without a unit test.**
 The repo has no unit runner (see [Call sites](#call-sites)).
 *Resolution:* accept build-plus-manual verification for slice 3, or set up `@angular/build:unit-test` as a separate change first.
+**Resolved 2026-12-19 (engineer): build plus a scripted check.** A Node harness outside the tree bundles the real `ImageHandler` (with `@angular/core` stubbed) and runs unit cases 1–3, plus a 270-URL matrix proving that ASCII URLs are byte-identical to the base. See [legacy-photo-fix-slice-3.md](legacy-photo-fix-slice-3.md).
 *Blocks:* sign-off on slice 3.
 
 ## Delivery slices
@@ -161,7 +162,7 @@ Each slice is one branch and one commit in its own repo. Any slice deploys alone
 **Verification for each slice:**
 
 1. Run the unit tests (slices 1, 2 and 4), then `ng build` and `ng lint`.
-2. Locally, against the dev API: the dev environments already point at the production image handler (`insgt-ops/src/environments/environment.ts:18`, `insgt-app/src/environments/environment.ts:20`). Open `mqDbZykK` and `zkBPOXq8`. Every tile must load, and the Network panel must show no 404s from `d2e08hhdrjhri.cloudfront.net`.
+2. Locally, against the dev API: the dev environments already point at the production image handler (`insgt-ops/src/environments/environment.ts:18`, `insgt-app/src/environments/environment.ts:20`). Open `mqDbZykK` and `zkBPOXq8`. Every tile must load, and the Network panel must show no 404s from `d2e08hhdrjhri.cloudfront.net`. insgt-photographers points at image handler V2 (`dxhvgtf1a26jy.cloudfront.net`) in both environments since 2026-12-19. There, check for no 404s from that host. On 2026-12-19 V2 answered the UTF-8 URLs for 263176 and 315070 (`xs` and `mls`) with `image/jpeg`, and the `btoa` URL for 263176 with 404.
 3. On an order with UUID photos, confirm the image URLs are unchanged from before the fix (same path, so they are served from cache).
 4. After deploy, repeat step 2 on production.
 
@@ -197,3 +198,4 @@ The CloudFront checks used the request JSON shown in unit test case 2, encoded o
 | Version | Date | Change |
 |---|---|---|
 | 1 | 2026-11-25 | First version, from the `mqDbZykK` investigation. |
+| 2 | 2026-12-19 | D3 resolved (build plus a scripted check). Slice 3 built in insgt-photographers. Verification step 2 notes that photographers is on image handler V2. |
