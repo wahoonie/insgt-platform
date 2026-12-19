@@ -236,6 +236,16 @@ No shift memo: no value a person reads moves.
 - Counts are from the restore, not production.
 - The templates were read for `@user.scheduler` only; other nil paths in them (for example `ENV` values) were not traced.
 
+## 11a. The U4 trace (2026-12-19, after U3, before any U4 code)
+
+Read at `6e81ee4e`, and run where it says so. **No stop: both halves were built.**
+
+- **The mailed link carries the user's active primary address, not the submitted one.** Both templates print `@user.password_reset_url(@source_app_id)`; `user.rb:96` ends it `?token=#{reset_param_token}`; `user.rb:149–151` is `primary_email&.address`, and `primary_email` is active-scoped (`user.rb:273–275`). The mailer returns before building anything when there is no active primary (`notifier.rb:28–29`), so a mailed link always names an active row of that user.
+- **The admin link carries the same value.** `PUT /users/:id/reset_password_url` (`users_controller.rb:127–134`) loads an active user only (`find_instance`, `application_controller.rb:186–194`; a deleted user is 204, run) and returns `reset_password_and_do_not_send_notification` (`user.rb:82–85`), which is `reset_password!` and the same `password_reset_url`.
+- **Can that row be non-active? No.** `primary_email` never returns one.
+- **Can it be absent? Yes, without raising.** For an active user with no active primary the action answers 200 with a link ending `?token=` (run, `u4-admin-link-probe.txt`). That link never worked after S0.3: `update_password` refuses a blank address before its query. U4 does not change it. *Dev DB*: 12 active users are in this state, the 12 of §1.5, and none of them holds any email row. The admin action still rotates their token and hands back a dead link; left as found and listed for the engineer.
+- *Dev DB*: for all 4346 active users with a primary, their own primary address selects an active row of theirs (0 exceptions), so no active user's link is refused by U4.
+
 ## 12. Plan review
 
 **Run.** Codex `gpt-6-astra`, reasoning effort `max` (session header: `model: gpt-6-astra`, `reasoning effort: max`, `sandbox: danger-full-access`), worktree mode (the `codex sandbox true` probe fails in this container), detached worktree at base `a9bc3a2cd630910ead0d15967e988b79b9afc0be`. 2026-12-18 19:56–20:02 UTC, 187,481 tokens, session `01a28ab9-f9f0-7a02-aa49-1fec986e5c3d`. Snapshot `/tmp/codex-plan-review-s0-3a/plan.md`, sha256 `e75f912f…e81f` before and after. Read-only verification: worktree clean and at the base, then removed; insgt-api HEAD and status unchanged. One round; no fix changes the commit sequence. No blockers; no challenge to a logged decision.
@@ -262,3 +272,9 @@ The reviewer also noted that the two session specs do not test a deleted user's 
 - 2026-12-18 — plan gate: approved for U1–U3; Q-A yes (U3), Q-B yes with both halves behind its own trace and stop (U4), Q-C out of the slice.
 - 2026-12-19 — gate edits: the 12 active users without a primary measured (0 with an active non-primary row, 12 with no active row) and the state added to §9's S1 list; the 42 measured (one deleted scheduler, none internal); the two signature texts quoted with file:line and the unspaced text form reported; baselines shown to hold at `a9bc3a2c`.
 - 2026-12-19 — gate edits: B16 no longer hand-encodes its token; B17 added; §9 gains the deleted-user step (user 1277), step 3 names user 11507 and what to expect, and the reopened-link step is labelled a regression check. Counts 5 + 4 + 18 = 27.
+- 2026-12-19 — implementation, U1: the fixture writes the address with `update_columns`, because `Email` refuses an address a living user already holds; the shared-address rows of B6 predate that validation in production.
+- 2026-12-19 — implementation, U2: `rubocop` on `app/mailers/notifier.rb` goes from 16 offenses to 17. The `&.` the engineer decided adds a branch to a method already over the limits (`Metrics/PerceivedComplexity` 9/8, new). Accepted; the alternative was a restructure of the mailer action, which is not this slice.
+- 2026-12-19 — implementation, U3: guard on the address only, as decided. In the HTML part the phone is followed by ` |` and then the address, so with no address a trailing ` |` stays after the phone. Left; reported.
+- 2026-12-19 — U4 trace (§11a): no stop; both halves built. B17 seen red by making `reset_param_token` return nil (restored).
+- 2026-12-19 — adversarial review, one round at `f57e82be`: no findings from Codex or from Claude's pass; no change followed, so a second round had nothing to read. Record: `docs/architecture/reviews/2026-12-19-slice-s0-3a-insgt-api.md`.
+- 2026-12-19 — write-back: codebase notes section; `s0-3-update-password-oracle.md` §17.5; review record. Full suite 2546 examples: the base's 2533, plus 14 added (B1–B6, B9, B10, B10a, B12, B13, B14, B16, B17), less the 1 replaced (S0.3 B28).

@@ -205,3 +205,39 @@ Lines are insgt-api at `0edd3b52` on `fix/s0-3-update-password-oracle` (base `f1
 | `lib/app_jwt.rb:25` | Passes the algorithm in `JWT.decode`'s `verify` position and is safe only through the gem's default of `['HS256']`; a JSON-array payload and an object `sub` raise `TypeError`. Probed, no bypass, not changed (plan §1.6 item 12). |
 | `app/models/email.rb` `taken_by_a_living_owner?`, `sessions_controller.rb` `create` | Fold the address in Ruby, not SQL. 0 rows differ between the two folds in the production restore (plan §1.6 item 7). |
 | S0-A.1's row for `sessions_controller.rb:230` above | Superseded: `find_reset_password_user` in `SessionsController` was removed by U5. |
+
+---
+
+## S0.3a — the reset sender's lookup, and users with no account
+
+Lines are insgt-api at `f57e82be` on `fix/s0-3a-reset-sender-lookup` (base `a9bc3a2c`, `master`, the S0.3 merge). Not merged when this was written. The plan, which is also the design, is `docs/plans/s0-3a-reset-sender-lookup.md`. Line numbers in the S0.3 section above are at `0edd3b52` and have moved in `users_controller.rb` below line 210.
+
+### Production code
+
+| File and line | What it is | Slice |
+|---|---|---|
+| `app/controllers/users_controller.rb:210–227` | `find_reset_password_user`: `Email.user_address(...).active.where(resource_id: User.active.select(:id)).order(:id).first`. The sender's rule: an active row of an active user, lowest email id. The filter is here, not in the scope. | S0.3a (U1) |
+| `app/controllers/users_controller.rb:262–279` | `find_update_password_user`: `User.active`, through `Email.user_address(address).active`. A deleted user, or a link whose address row was deleted, gets the one refusal. Rule 4 of the comment above it (`:253`). | S0.3a (U4) |
+| `app/mailers/notifier.rb:37` | `user.accounts.first&.scheduler`. With no active account the mail goes out from the default sender. | S0.3a (U2) |
+| `app/views/notifier/send_reset_password_email.text.erb:14`, `.html.erb:1` | The scheduler's address prints only when the scheduler has an active primary email. Name and phone lines are unchanged. | S0.3a (U3) |
+
+### Specs
+
+| File and line | Covers | Slice |
+|---|---|---|
+| `spec/requests/users_reset_password_spec.rb`, "the row the sender chooses" | Deleted rows, deleted users, a retired address, two active holders (lower email id). Its `holder` helper writes the address past `Email`'s validation, because the shared rows it needs predate that validation. | S0.3a |
+| `spec/requests/users_reset_password_spec.rb:205`, `:275` | A user with no account (three states) and a user whose scheduler has no address: same status and body as an unknown address, and the mail goes out. | S0.3a |
+| `spec/requests/users_update_password_spec.rb:310`, `:341`, `:359` | A link refused for a deleted user or a deleted address row; a token issued at sign-in refused once the user is deleted (replaces S0.3's B28); an admin-generated link completes. | S0.3a |
+
+### Left as found, and why it matters to the next slice
+
+| File and line | What it is |
+|---|---|
+| `app/controllers/users_controller.rb:219–223` | Two active users holding one address: the lower email id is mailed, the other cannot reset. 24 addresses in the production restore. For S1. |
+| `app/models/user.rb:99–101`, `app/mailers/notifier.rb:28–29` | The token is rotated before the mailer returns for a user with no active primary. An active user with only a non-primary active row loses a live link and gets no mail. 0 in the restore. For S1, with token reuse. |
+| `app/controllers/users_controller.rb:127–134` | The admin link for an active user with no active primary answers 200 with a link ending `?token=`, which `update_password` refuses, and rotates the token. 12 such users in the restore, none with any email row. |
+| `app/models/user.rb:295–302`, `:289–293` | `User#scheduler` reads `account_where_owner` with no status filter, so the mail's signature can name the scheduler of a deleted account while `From:` is the default sender. |
+| `app/models/role.rb:20–28` | The session's account query filters the membership and the role on status, not the account: a user on a deleted account signs in with it in the session. 18 users in the restore. |
+| `app/views/notifier/send_reset_password_email.html.erb:1` | With a scheduler that has a phone and no address, a ` \|` stays after the phone. The HTML fallback signs `Insight Photos Team`; the text part always signs `InsightPhotos Team` (`text.erb:12`). |
+| 25 active users with no active account | 18 on a deleted account, 5 with only deleted memberships, 2 with none. Whether they are attached or deactivated is the engineer's decision. |
+
