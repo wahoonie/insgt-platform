@@ -593,3 +593,12 @@ Two rounds, the skill's limit. Round 1 read `98e9f8c0`; three commits followed (
 - 2026-12-18 — adversarial review round 2: one finding, in base code, recorded as left (§17.2 item 5). No code change.
 - 2026-12-18 — write-back: codebase notes section, dated lines in `s0-a-2-auth-logging.md`, review record.
 
+### 17.5 After S0.3a (2026-12-19)
+
+`docs/plans/s0-3a-reset-sender-lookup.md` took up three items of this plan. Dated lines, the items above are left as written:
+
+- §1.6 item 3 (neither route filters on `status_type`): closed. The sender uses only an active row of an active user (S0.3a U1) and the link's lookup requires both (U4). B28 was replaced by S0.3a B13 and B16.
+- §17.2 item 1 (a deleted row shadows an active one): fixed by S0.3a U1, at the call site. `Email.user_address` still returns deleted rows.
+- §17.2 item 5 (a user with no account gets a 500): fixed by S0.3a U2. The same 500 for a user whose scheduler has no address, found there, is fixed by U3.
+- §1.6 item 2, for S1 with the Q4 direction: which of two active users sharing one address a reset reaches is not decided (24 addresses, 24 unreachable users in the restore; today the lower email id). And an active user with an active non-primary row and no active primary has their token rotated and gets no mail (0 in the restore). Both are in S0.3a §9.
+
