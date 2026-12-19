@@ -10,6 +10,8 @@ The `file:line` map for `dependency-upgrade-photographers.md`. Flat and factual:
 | `src/app/app.config.ts:38` | `provideZoneChangeDetection({ eventCoalescing: true })`, which Angular 21 requires of a zone app | P1 |
 | `src/app/app.config.ts:46–48` | `CalendarModule.forRoot` with the date-fns `adapterFactory` | P1 (calendar 0.32.2) |
 | `src/app/app.config.ts:53–55` | `provideServiceWorker`, `registerWhenStable:30000` | PS |
+| `src/app/app.config.ts:68` | `OVERLAY_DEFAULT_CONFIG` with `usePopover: false`: overlays stay out of the browser's top layer, where CDK 21 puts them by default (`node_modules/@angular/cdk/fesm2022/_overlay-module-chunk.mjs:2080–2088`). Material's dialog passes no `usePopover`, so the default applies to it | P1 commit 8 (design v14) |
+| `src/app/scheduler/order/scheduler-order.dialog.ts:129` | `Fancybox.bind(..., '[data-fancybox]', {})` with no `parentEl`, so the viewer goes on `<body>`, outside every overlay; the only code in `src/` that attaches to `<body>` | P1 (design v14) |
 | `src/app/app.component.ts:84`, `:89` | `@HostListener('window:resize')` and `('window:orientationchange')`. P1 commit 7 dropped `['$event']`: Angular 21's host-binding type check failed the build with TS2554, and neither handler reads the event. §6 item 17 checks it | P1 |
 | `src/app/app.component.ts:138–152` | `observeAppUpdates`: a 65 s `checkForUpdate` interval (`:140`) and `RefreshDialog` on `VERSION_READY` only | PS |
 | `src/app/app.component.html:68` | The sidenav's "Version" line, read from `environment.prod.ts:3` | PS (F9) |

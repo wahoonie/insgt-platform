@@ -117,3 +117,5 @@ The CLI's `update-typescript-lib` migration removed `lib` from `tsconfig.json`; 
 - Anything else under `src/`, or a build failure that needs a judgment call, is still a stop.
 
 **Commit 9 dropped.** Tailwind 4.3.5 clears no advisory while Angular 21's CLI still pulls in `tar`, so in P1 it adds visual risk with no payoff. It moves to P2, with its stylesheet differences as acceptance (design v13).
+
+**After the handoff: commit 8 keeps overlays out of the top layer.** The engineer found that the order dialog's photo gallery opened behind the dialog. CDK 21 puts the dialog in the browser's top layer, and Fancybox appends its viewer to `<body>`. With the engineer's approval, commit 8 was amended to provide `OVERLAY_DEFAULT_CONFIG` with `usePopover: false` in `src/app/app.config.ts`, as insgt-ops `58c93644`. Lint, the build and strict `npm ls` pass, and the global stylesheet is byte-identical to commit 8's (design v14).
