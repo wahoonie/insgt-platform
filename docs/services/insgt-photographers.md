@@ -50,7 +50,7 @@ The only S3 interaction in insgt-photographers itself is `HeadshotService.upload
 
 ## Deployment
 
-CI is GitHub Actions (`.github/workflows/cypress.yml`) on push to `main`/`develop` and on PRs: `npm ci` → `npm run build` → start dev server → wait for `http://localhost:4400` (60s timeout) → Cypress headless in Chrome via `cypress-io/github-action@v6`. Screenshots upload on failure, videos always.
+No CI. The repo ignores `/.github` (`.gitignore:51`), no workflow file exists and none was ever committed (`git log --all -- .github` → empty, 2026-12-19), so GitHub runs nothing. Cypress itself leaves in the dependency upgrade's P1 (`docs/architecture/dependency-upgrade-photographers.md`, v12).
 
 Deployment is manual S3 + CloudFront:
 
@@ -66,7 +66,7 @@ Deployment is manual S3 + CloudFront:
 | Production | `insgt-apps` (`photogs/`) | `d1qiv85gf0dc85.cloudfront.net` | `E2KY09NFQ8WLK0` |
 | Staging | `insgt-photogs-staging` | `d2jzvci8yy97l3.cloudfront.net` | `E10KWT3DJUF653` |
 
-Last known-good rollback target: `1797651866` (insgt-photographers `b08f0043`, shipped as 5.7.0, deployed 2026-12-19). Before that: `1754944302`.
+Last known-good rollback target: `1797676064` (insgt-photographers `03605f9`: Angular 20.3.36 and `npm audit fix`, shipped as 5.8.0, deployed 2026-12-19). Before that: `1797651866` (`b08f0043`, 5.7.0), then `1754944302`.
 
 ## AB 723 Impact
 None directly. This app shows photographers their own shoot schedule and does not deliver photos to agents or buyers, so no disclosure surface exists here. Alteration work happens downstream in processing (insgt-ops) and delivery (insgt-app).
