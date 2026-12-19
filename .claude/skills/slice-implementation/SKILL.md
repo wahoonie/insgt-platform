@@ -154,6 +154,7 @@ The before-handoff commands run on the final HEAD, after the write-back commits.
 - State-layer code (reducers, selectors, mappers, facades) ships with Vitest per `angular-unit-testing`. Component and route behavior is Cypress-only.
 - Build before commit. A green Vitest run with a broken template is not green.
 - Load `angular-core` and the app-specific skill; the pattern to copy is the reference component the prompt names, not the nearest file.
+- In a slice that pins versions, every `ng` command runs with `NG_DISABLE_VERSION_CHECK=1`. Without it, `ng update` fetches and runs `@angular/cli@latest`, which can be newer than the slice's release-age cutoff. Installs go through npm. `ng update` runs only with `--migrate-only`, one package at a time. The log line "Installing a temporary Angular CLI" is an exception stop: record the version and its publish date.
 
 ---
 
