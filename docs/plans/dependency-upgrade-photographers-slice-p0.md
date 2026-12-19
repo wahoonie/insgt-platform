@@ -1,6 +1,6 @@
 # Dependency upgrade, photographers — slice P0: trustworthy checks
 
-Status: **approved by the engineer on 2026-12-19, with eight amendments and three answers, all folded in below** (*Engineer's review*). Nothing is implemented yet. Next stop: the verification gate.
+Status: **withdrawn, 2026-12-19** (design v10). It was approved with eight amendments the same day; the engineer withdrew it mid-implementation, judging a manual pass over the app's five screens (design §6) sufficient. Branch `chore/dependency-upgrade-photographers-p0` keeps `1075d81` (version strings aligned to 5.7.0) and `6d543ee` (three packages removed; its lock equals the trial's `56c93405…`, lint exit 0, build not completed). Nothing from it merges; P1 may cherry-pick the removal. The real tree is back on `main` with `node_modules` restored by `npm install --legacy-peer-deps` (lock unchanged, `git status` clean). The survey and install-trial facts below remain true of `b08f0043`.
 
 Contract: [design v8](../architecture/dependency-upgrade-photographers.md) §3 (P0's row), §4 (the every-slice lines and P0's A1–A7), §5 (G1, G2, G7), and the [slice-implementation skill](../../.claude/skills/slice-implementation/SKILL.md). There is no slice prompt; Scope and Acceptance come from the design's P0 row and §4, as the skill allows. Ops' slice 0 is the pattern (ops doc D16; `dependency-upgrade-codebase-notes.md`, *Error reporting*).
 
