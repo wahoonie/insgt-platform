@@ -1,8 +1,8 @@
 # Plan — insgt-photographers dependency upgrade, slice P1 (Angular 21)
 
-**Status:** approved with amendments by the engineer, 2026-12-19. The next stop is the handoff unless an exception stop comes first. Contract: `docs/architecture/dependency-upgrade-photographers.md` v12, §3 (P1's nine commits), §4 A1–A7, §6 checklist.
+**Status:** approved with amendments by the engineer, 2026-12-19; changed after two exception stops the same day (*Changes after approval*, at the end). The next stop is the handoff unless an exception stop comes first. Contract: `docs/architecture/dependency-upgrade-photographers.md` v12, §3 (P1's nine commits), §4 A1–A7, §6 checklist.
 **Base:** insgt-photographers `main` @ `03605f9` (PS deployed as release `1797676064`, 5.8.0). Branch: `chore/dependency-upgrade-photographers-p1`. Rollback target: `1797676064`.
-**K8 cutoff, frozen here:** 2026-12-12T05:00:00Z, applied with `--before` on every install. Tailwind 4.3.5 was published 2026-11-06 and passes.
+**K8 cutoff, frozen here:** 2026-12-12T05:00:00Z, applied with `--before` on every install.
 
 ## Commits and exact versions
 
@@ -18,7 +18,6 @@ The column on the right is from a lock-only trial of this sequence on `03605f9`'
 | 6 | `typescript` 5.9.3; `@typescript-eslint/eslint-plugin`, `parser`, `utils` 8.75.0 | none | exit 0 |
 | 7 | One install: framework and `compiler-cli` 21.2.27; CLI, `@angular/build`, `@angular-devkit/core` 21.2.33; NgRx 21.1.1; angular-fontawesome 4.0.0; angular-eslint 21.4.0 (all five); **CDK, Material and the date-fns adapter pinned `~20.2.14`** | none | exit 0 |
 | 8 | CDK, Material, date-fns adapter 21.2.14 | none | exit 0 |
-| 9 | `tailwindcss` and `@tailwindcss/postcss` 4.3.5; `tailwind.config.js` untouched (F6) | none | exit 0 |
 
 **Amendment 3, the Material split.** The trial left CDK, Material and the adapter at the lock's 20.1.0, and commit 7's install failed with `ERESOLVE`. That is npm's misleading peer-set report, the same one the PS-era trial hit when it split the Angular 21 install. With the three pinned to `~20.2.14` in the same install, it resolves. 20.2.14 peers `^20.0.0 || ^21.0.0` (`npm view`). So commit 7 also moves them within their 20.x line, from 20.1.0 to 20.2.14, and commit 8 holds the CDK 21 overlay change on its own. If commit 7 fails to build, commits 7 and 8 become one install and the handoff says so.
 
@@ -67,19 +66,19 @@ CLI 20.3.43's `ng update --help` says `--from` and `--to` are "only available wh
 
 ## Stylesheet differences (amendment 4, A7)
 
-Each commit's production build goes to `/tmp/slice-dependency-upgrade-photographers-p1/build-<n>`. Its global stylesheet is compared with the previous commit's. The comparison splits the CSS into rules, then lists the rules added and removed and the size change. Every commit where it differs gets an entry in the handoff. Expected: commits 5 (Font Awesome), 8 (Material) and 9 (Tailwind).
+Each commit's production build goes to `/tmp/slice-dependency-upgrade-photographers-p1/build-<n>`. Its global stylesheet is compared with the previous commit's. The comparison splits the CSS into rules, then lists the rules added and removed and the size change. Every commit where it differs gets an entry in the handoff. Expected: commits 5 (Font Awesome) and 8 (Material).
 
 ## Expected audit at HEAD (amendment 7, A6)
 
-**31 advisories, 0 production, 0 critical** (trial of commit 9). That is not the 9 the engineer expected. The difference is the 22 tar advisories (21 high, 1 moderate). At Angular 21 they still reach the tree through `@angular/cli` 21.2.33 → `pacote` 21.5.1 → `tar ^7.4.3`. CLI 22 has no `pacote`. The PS handoff's "a Tailwind bump would clear them" holds only together with P2: P2 plus Tailwind 4.3.5 leaves no tar in the lock (trial). The 31 are:
+**31 advisories, 0 production, 0 critical** (trial of commit 8). That is not the 9 the engineer expected. The difference is the 22 tar advisories (21 high, 1 moderate). At Angular 21 they still reach the tree through `@angular/cli` 21.2.33 → `pacote` 21.5.1 → `tar ^7.4.3`. CLI 22 has no `pacote`. The PS handoff's "a Tailwind bump would clear them" holds only together with P2: P2 plus Tailwind 4.3.5 leaves no tar in the lock (trial). The 31 are:
 
 | Advisories | Through | Cleared by |
 | :-- | :-- | :-- |
-| 22 tar (21 high, 1 moderate) | `@angular/cli` | Angular 22, now that Tailwind no longer pulls tar |
+| 22 tar (21 high, 1 moderate) | `@angular/cli`, `@tailwindcss/postcss` | Angular 22 and Tailwind 4.3.5 together (P2) |
 | 8 moderate: css-what ×3, glob ×2, minimatch ×2, semver | `@angular/build`, `@angular/cli`, `@angular/compiler-cli`, `@angular-eslint/schematics` | Angular 22 |
 | 1 moderate, postcss-selector-parser | `@tailwindcss/typography` | Removing it |
 
-Per commit (trial): commit 2 clears Cypress's 7 (extract-zip ×2, qs ×4, uuid), and commit 7 clears the critical vite advisory. No other commit, commit 9 included, changes the count, and none adds an advisory.
+Per commit (trial): commit 2 clears Cypress's 7 (extract-zip ×2, qs ×4, uuid), and commit 7 clears the critical vite advisory. No other commit changes the count, and none adds an advisory.
 
 ## Checks at the end
 
@@ -93,14 +92,28 @@ Per commit (trial): commit 2 clears Cypress's 7 (extract-zip ×2, qs ×4, uuid),
 The handoff carries:
 - The Mac block: `npm install` with no flag, then `git status` must be empty.
 - §6's checklist and the stylesheet differences.
-- Merge commands for both cases, with commit 9 and stopping at commit 8.
-
-## Open for the engineer
-
-1. **The P2 condition and tar (G11).** Once commit 9 merges, 21 High toolchain advisories clear only with Angular 22. That meets P2's v12 condition. Does it schedule P2?
+- Merge commands, and how to build commit 7 alone.
 
 ## Unverified
 
 - Lint and build at each commit are first run during implementation.
 - Whether the migrations edit anything; the table predicts no `src/` edit.
-- Overlay stacking, icon widths and Tailwind 4.3's output: the stylesheet differences and the engineer's checklist.
+- Overlay stacking and icon widths: the engineer's checklist.
+
+## Changes after approval (2026-12-19)
+
+**Stop 1, commit 7: the `@angular/core` migrations edited `src/`.** The control-flow migration removed an unused `CommonModule` import from `fab-button.component.ts` and `order-created-by.component.ts`. The engineer's decision: revert both, done. If the Angular 21 build had warned about the unused imports, the fallback was to keep the removal; it did not warn. Rules for the migrations still to run: an edit under `src/` that only removes an unused import or reformats is reverted and listed, and anything else under `src/` is a stop. That run also fetched a temporary `@angular/cli` 22.3.2 (published 2026-12-16 18:59 UTC), inside K8's window: design v13, G12. From then on, every `ng` command runs with `NG_DISABLE_VERSION_CHECK=1`.
+
+**Stop 2, commit 7: the build failed.** There were two TS2554 errors at `src/app/app.component.ts:84` and `:89`: Angular 21's host-binding type check, with `@HostListener` passing `$event` to handlers that take no argument.
+- The engineer chose fix (a): drop `, ['$event']`. The predeploy review is waived, since the compiler forced the edit and the build proves it.
+- §6 gains a resize and rotate item.
+- The rejected fix (b) was `typeCheckHostBindings: false`. Both were trialled in a scratch copy and both built.
+
+The CLI's `update-typescript-lib` migration removed `lib` from `tsconfig.json`; the engineer accepted it, to be listed.
+
+**Rules from stop 2 on:**
+- A compiler error whose minimal fix only removes an unused argument, import or variable: apply it, list it, continue.
+- An edit under `src/` by an official Material or CDK migration: keep it if lint and the build pass, and show the diff at the handoff.
+- Anything else under `src/`, or a build failure that needs a judgment call, is still a stop.
+
+**Commit 9 dropped.** Tailwind 4.3.5 clears no advisory while Angular 21's CLI still pulls in `tar`, so in P1 it adds visual risk with no payoff. It moves to P2, with its stylesheet differences as acceptance (design v13).
