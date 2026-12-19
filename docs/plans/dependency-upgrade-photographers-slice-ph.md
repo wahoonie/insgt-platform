@@ -38,9 +38,9 @@ Decided here under the design's v19 rule (fail-closed, recorded in design v21, l
    - Rejected: version alone (depends on discipline); a build timestamp (identifies the build but not the code).
 2. **Hosts are allow-listed too.** The rules module names no host. The reporter passes the allowed hosts in: the API's host, from `environment.api.url` (`environment.prod.ts:11`), and the page's own, from `window.location.host`. In production those are `api.insightphotos.net` and `photogs.insightphotos.net`. Any other host becomes `:host`, and userinfo is dropped, so a presigned S3 URL reports no bucket, key or signature. The tests pass their own host lists.
 3. **The placeholder is `:id`.** Queries and fragments are dropped whole.
-4. **Known segments, 20 distinct.** From the API service: `orders`, `processing`, `request_shoot` (`order.service.ts:33`, `:39`, `:140`), `photos` (`photo.service.ts:63`), `schedules` (`schedule.service.ts:18`), `sessions`, `verify`, `check_verify` (`session.service.ts:19`, `:32`, `:38`), `users`, `self` (`user.service.ts:17`, `session.service.ts:49`), `headshots`, `upload_url` (`headshot.service.ts:16`, `:36`). From the router: `scheduler`, `schedules`, `settings`, `sessions` (`app.routes.ts:30–51`), `sign-in`, `check-verify`, `sign-in-email`, `forgot-password`, `reset-password` (`session.routes.ts:26–46`), `edit` (`settings.routes.ts:43`). Ops' secret-route prefix list is not carried over: `/sessions/reset-password/<token>` already reports as `/sessions/reset-password/:id`.
+4. **Known segments, 28 distinct** (20 at approval; the review's finding 5 added eight). From the API service: `orders`, `processing`, `request_shoot` (`order.service.ts:33`, `:39`, `:140`), `contractors`, `order_event` (`order.service.ts:100`, `:127`, `:136`), `sort`, `sort.json` (`photo.service.ts:69`, `:99`), `update_password`, `reset_password_url`, `reset_password` (`user.service.ts:33`, `:37`, `:43`, `session.service.ts:55`), `photos` (`photo.service.ts:63`), `schedules` (`schedule.service.ts:18`), `sessions`, `verify`, `check_verify` (`session.service.ts:19`, `:32`, `:38`), `users`, `self` (`user.service.ts:17`, `session.service.ts:49`), `headshots`, `upload_url` (`headshot.service.ts:16`, `:36`). From the router: `scheduler`, `schedules`, `settings`, `sessions` (`app.routes.ts:30–51`), `sign-in`, `check-verify`, `sign-in-email`, `forgot-password`, `reset-password` (`session.routes.ts:26–46`), `edit` (`settings.routes.ts:43`), `not-found` (`session.routes.ts:57`). Ops' secret-route prefix list is not carried over: `/sessions/reset-password/<token>` already reports as `/sessions/reset-password/:id`.
 5. **Built file names:** a whole segment matching `^(main|polyfills|chunk)-[A-Z0-9]{8}\.js$`, with an optional `:line:column` after it in a stack frame.
-6. **In message and stack text** the rule rewrites every absolute URL and every rooted path (a `/` that starts a token). Text that holds a token outside a URL or rooted path cannot be recognised. The one known source of such text, the router's "Cannot match any routes" error, cannot fire: every route level ends in `**` (`app.routes.ts:55`, `session.routes.ts:56`, `settings.routes.ts:48`).
+6. **In message and stack text** (as changed after the review): every whitespace-delimited word that holds a `/` is a URL or a path, and a word ends only at whitespace, so nothing after a URL's path survives a parenthesis. In an `http` or `https` URL the host goes through decision 2 and the path through decision 4; text joined to the front of the URL becomes `:id`, apart from brackets, quotes, `@`, `=`, `,` and `:`. Any other word is a path from its first character: leading brackets and quotes and trailing punctuation are kept, the rest is split at `/`, and the query and fragment are dropped. An error's class name goes through the same rule as its message. Text with no `/` cannot be recognised and is sent as written. The one known source of such text, the router's "Cannot match any routes" error, cannot fire: every route level ends in `**` (`app.routes.ts:55`, `session.routes.ts:56`, `settings.routes.ts:48`).
 7. **`npm test` runs the rules' tests** (`node --experimental-strip-types --test test/*.test.ts`). It was `ng test`, which has no target. A folder argument fails on Node 22, so the script names files. Nothing type-checks the test file; Node strips its types.
 8. **Install:** `npm install --save-exact @honeybadger-io/js@6.17.4 --before=<cutoff>`, no flag, so `package.json` reads `"6.17.4"` with no caret. 6.17.4 was published 2026-11-21 and is the latest.
 9. **App-written error messages (amendment 6).** `git grep -n -E "new Error\(|throwError\(" -- src` finds one site: `throwError(errorMessage)` at `core/services/insight-api.service.ts:131`, which passes the API's response body (`error.error`) or `{ server: ['Unknown error'] }`, a plain object. `git grep -n -E "throw |Promise\.reject\(|reject\(" -- src` → empty. A plain object is reported by its type only (`NonErrorThrown`, message `object`; B15), so no app-written message reaches a notice, and commit 3 fixes nothing here.
@@ -111,8 +111,17 @@ Proof types: `spec` is a named test in `test/honeybadger-report.test.ts`.
 | B17 | `scrubNotice` deletes cookies, params, session, context, headers; blanks the referrer | spec |
 | B18 | The once-guard answers true once per object | spec |
 | B19 | Two errors that differ only by a token in a URL get the same fingerprint | spec |
+| B20 | A URL in text keeps nothing after its path, past a parenthesis too | spec |
+| B21 | A path in text is rewritten whole, wherever its first `/` sits: after `:`, after a host with no scheme, a relative path, a name joined to a URL, a scheme other than `http`/`https` | spec |
+| B22 | `scrubNotice` rewrites the backtrace the client builds (frames rebuilt from `file`, `method`, `number`, `column`), the stack, and drops `cause` and `details` | spec |
+| B23 | `scrubNotice` replaces `cgiData` whole | spec |
+| B24 | Every path the API services build keeps its resource names | spec |
+| B25 | An error's class name goes through the same rule as its message | spec |
+| B26 | Text of 100,000 characters is rewritten in linear time: a word with no `/`, punctuation after a `/`, brackets before a URL, a long segment | spec |
+| B27 | A URL whose scheme is not `http` or `https` is rewritten as a path: in a request URL and a frame's file | spec |
+| B28 | The stack handed to the client is at most 30 lines of 500 characters | spec |
 
-9 scope rows, 10 acceptance rows, 19 boundary rows: 38.
+9 scope rows, 10 acceptance rows, 28 boundary rows: 47 (38 at approval; B20–B28 added after the predeploy review).
 
 ## Confirming the console lines (A14a)
 
@@ -130,7 +139,7 @@ The handoff's Mac block, in this order, so that the stamped commit contains the 
 1. Bump the version in `package.json` and both environment files.
 2. Commit the bump.
 3. `git status --porcelain` prints nothing.
-4. `npm ci`, then `npm run build:prod`.
+4. `npm install` with no flag, then `git status --porcelain` prints nothing again, then `npm run build:prod`. Not `npm ci`, which deletes the shared tree's Linux binaries (design §3; P1's block did the same).
 5. The built `main-*.js` holds `git rev-parse --short HEAD`; a miss stops the deploy.
 6. Deploy as the service doc's steps 3–6.
 
@@ -147,6 +156,20 @@ A14, then §6's checklist. Rollback target: `1797680429`.
 ## Changes at approval (2026-12-19)
 
 The engineer approved the plan with seven amendments, all folded in above: `tools/` in place of the ignored `scripts/`; the exact 6.17.4 pin; the whole-payload check (A14c); the `typeof` guard and a load of the development build (A-dev); B19 for fingerprints; the read of app-written error messages (decision 9); the deploy order (*Deploy*). Both gate decisions are approved, with the hosts passed into the rules rather than written in them.
+
+## Changes after the predeploy review (2026-12-19)
+
+Round 1 (Codex, over `043cc9c..890979d`) found four leaks and an incomplete list; each was confirmed against the code and fixed in the commit it belongs to, so the commit list keeps its five commits.
+
+- **Decision 6 (finding 1).** The old rule ended a URL at `(`, so `…/orders?filter=(active)&token=<token>` kept `(active)&token=<token>`, and it never matched a path after `:` or after a host with no scheme. Replaced by the word rule above. B20, B21.
+- **The client's own backtrace (finding 3).** A notice with no stack (a failed request, a value that is not an Error) gets a stack the client generates where `notify()` runs, parsed into `notice.backtrace` before any `beforeNotify` handler (`honeybadger.js:1879–1886`, `:2064`). `scrubNotice` now rebuilds every frame from its four fields, with the file through the path rule and the method as text, rewrites `notice.stack`, and deletes `cause` (read by `getCauses`, `:371`) and `details`. B22.
+- **`cgiData` (finding 4).** The spread kept any key a later default might add; it is now replaced whole with the referrer and cookie explicitly undefined. The user agent still comes from the browser client's defaults (`:3354–3376`). B23.
+- **Decision 4 (finding 5).** The survey read endpoint names but not the sub-actions and ids passed to `_update`; eight names added, with endpoint fixtures. B24.
+- **The class name (part of finding 2).** It now goes through the message's rule. B25. The rest of finding 2, text that is not a URL or path (an email, a phone number, `token=` with no `/`), is what decision 6 already accepts; it is an open question for the engineer, not a plan change.
+- **Linear time (found before round 2).** Every text pattern that had to find its own end backtracked over long input: 40,000 characters took about 800 ms with the rules as approved and 1.6 s with round 1's first fix, all inside `ErrorHandler`, on the page's thread. Words are now found with `\S+` and tested for a slash after, and trailing punctuation and the text before a URL are found by a scan from the end. B26.
+- **Round 2 (Codex, over `043cc9c..b396ccd`).** `redactUrl` kept any scheme as written, so `<token>://…` survived in a request URL or a frame's file: only `http` and `https` are read as URLs now, and anything else is a path (B27). The client parses the stack line by line before any `beforeNotify` handler, in time quadratic in a line's length (one line of 80,000 characters: 2.3 s), so `noticeFor` cuts the redacted stack to 30 lines of 500 characters; the worst case is about 20 ms (B28). A plain `ng build` is a production build (`angular.json:82`): the reporter's comment and the app's CLAUDE.md said otherwise, and the scratch run's development build passes `--configuration development`. Rejected: the built-file-name check's HTML pattern is quadratic on malformed input, but its input is the build's own `index.html`.
+- **The Mac block's install.** *Deploy* said `npm ci`, against design §3 (a reify, never `npm ci`, in the shared tree) and P1's own block. Corrected to `npm install` with no flag and a second empty `git status --porcelain`.
+- **A third line in the scratch run.** A rejected plain object, which has no stack, takes the client's generated-backtrace path; it is reported as `NonErrorThrown`, `object`. The engineer's two lines are unchanged.
 
 ## Unverified
 
