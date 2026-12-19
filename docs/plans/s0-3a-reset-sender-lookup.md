@@ -177,7 +177,7 @@ B6 is green before and after; its red is the break. B7, B8, B11 and B15 are exis
 | S5 | `update_password` refuses a non-active user or a non-active address row, and still completes an admin-issued link (subject to the trace of §3) | spec — B13, B14, B16, B17 |
 | A1 | A request example pins: an active user with no account gets the same status and body from the sender as any other address | spec — B9 |
 | A2 | The survey of §2's lists is reported: status values, flows to non-active users, the 24, the 25, sign-in | document — this plan §1.3, §1.4 (the engineer asked for the report before code) |
-| A3 | The choice between two active users sharing an address is recorded for S1 | document — §9, and one line in `s0-3-update-password-oracle.md` §1.6 item 2 at write-back |
+| A3 | The choice between two active users sharing an address is recorded for S1 | document — §9, and `s0-3-update-password-oracle.md` §17.5, fourth line (it names §1.6 item 2; the item itself was left as written) |
 | A4 | One concern per commit | check — `git log --oneline a9bc3a2c..HEAD`, one unit per commit |
 | B1–B17 | as §4 | spec — the files named there |
 
@@ -223,6 +223,10 @@ No shift memo: no value a person reads moves.
 **For S1, recorded with the Q4 direction:** when two active users hold one address (24 addresses, 24 unreachable users in the restore), which of them a reset reaches. Today and after this slice: the lower email id. Options S1 has to weigh: mail every holder; refuse to let an address be shared (`Email.taken_by_a_living_owner?` exists for signup); merge the users.
 
 **Also for S1, with token reuse:** an active user who holds an active non-primary row and no active primary. The sender rotates their token (`user.rb:100`) and the mailer then returns without a mail (`notifier.rb:28–29`), so a link they hold is invalidated and nothing replaces it. 0 users in the restore are in this state (§1.5). No code and no example here.
+
+**A question for S1 (the engineer, 2026-12-19):** does `Email`'s living-owner validation cover every path that writes an address? If it does, the 24 shared addresses are a closed legacy set.
+
+**Recorded for later by the engineer at the handoff (2026-12-19); nothing is built now.** Signature copy, one change after this release when scheduled: the trailing ` |` after the phone in the HTML part when the scheduler has no address, and `InsightPhotos Team` in the text part. Data, the engineer's decisions: the accounts whose scheduler is the one deleted user (the 42); the 12 active users with no email row and the dead admin link for them; the 25 with no account and the 18 of them on a deleted account.
 
 ## 10. Questions for the engineer
 
@@ -278,3 +282,4 @@ The reviewer also noted that the two session specs do not test a deleted user's 
 - 2026-12-19 — U4 trace (§11a): no stop; both halves built. B17 seen red by making `reset_param_token` return nil (restored).
 - 2026-12-19 — adversarial review, one round at `f57e82be`: no findings from Codex or from Claude's pass; no change followed, so a second round had nothing to read. Record: `docs/architecture/reviews/2026-12-19-slice-s0-3a-insgt-api.md`.
 - 2026-12-19 — write-back: codebase notes section; `s0-3-update-password-oracle.md` §17.5; review record. Full suite 2546 examples: the base's 2533, plus 14 added (B1–B6, B9, B10, B10a, B12, B13, B14, B16, B17), less the 1 replaced (S0.3 B28).
+- 2026-12-19 — handoff accepted at insgt-api `f57e82be`. A3's row corrected: the S1 line was written in the S0.3 plan's §17.5, not under §1.6 item 2. The engineer's S1 question and later items recorded in §9.
