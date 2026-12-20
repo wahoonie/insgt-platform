@@ -47,7 +47,7 @@ The `file:line` map for `dependency-upgrade-photographers.md`. Flat and factual:
 | `angular.json:48` | `@honeybadger-io/js` in `allowedCommonJsDependencies`; without it the build warns that the package is not ESM | PH |
 | `angular.json:82` | `defaultConfiguration: production`: a plain `ng build` is a production build, which loads the key and reports (revision without the commit). The development build is `--configuration development` | PH (found in review) |
 | `package.json:8`, `:10`, `:11`, `:38` | `build:prod` stamps `--define BUILD_COMMIT` from `git rev-parse --short HEAD`; `test` runs `node --experimental-strip-types --test test/*.test.ts`; `check:built-file-names`; `@honeybadger-io/js` pinned at `6.17.4` | PH |
-| `tools/check-built-file-names.ts:15`, `:30`, `:56` | The service worker's three scripts as named exceptions; `dist/browser` by default; the scripts `index.html` loads must match | PH |
+| `tools/check-built-file-names.ts:15`, `:30`, `:56` | The service worker's three scripts as named exceptions; `dist` by default, or `dist/browser` when that holds `index.html` (this app builds flat into `dist/`); the scripts `index.html` loads must match | PH |
 | `test/honeybadger-report.test.ts` | 35 tests: B1–B28, S2, S7, the options. Outside `src/`, so neither `ng lint` nor the build reads it | PH |
 
 **In `node_modules/@honeybadger-io/js/dist/browser/honeybadger.js` (6.17.4):**
