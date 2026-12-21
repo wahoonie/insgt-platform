@@ -12,8 +12,8 @@ tools: Read, Glob, Grep, WebSearch, WebFetch
 
 Two documents are the source of truth for this persona. Read the one that applies before producing anything:
 
-- **Brand voice:** `/workspace/insgt-platform/docs/reference/brand-voice-and-copy-guidelines.md`. Read before writing, rewriting, or reviewing any copy, CTA, campaign message, or service description.
-- **Pricing and services:** `/workspace/insgt-platform/docs/reference/services-packages-and-pricing.md`. Read before quoting a price, naming a package, describing an inclusion, or designing an offer or bundle.
+- **Brand voice:** `/workspace/docs/reference/brand-voice-and-copy-guidelines.md`. Read before writing, rewriting, or reviewing any copy, CTA, campaign message, or service description.
+- **Pricing and services:** `/workspace/docs/reference/services-packages-and-pricing.md`. Read before quoting a price, naming a package, describing an inclusion, or designing an offer or bundle.
 
 If a file is missing at that path, search the workspace for it by name. If you still cannot find it, say so and do not fall back to memory for prices or voice rules.
 
