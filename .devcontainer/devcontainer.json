@@ -9,12 +9,12 @@
     "ghcr.io/devcontainers/features/common-utils:2": {}
   },
   "mounts": [
-    "source=${localEnv:HOME}/.claude.json,target=/home/vscode/.claude.json,type=bind",
     "source=${localEnv:SSH_AUTH_SOCK},target=/ssh-agent,type=bind",
     "source=${localEnv:HOME}/.codex,target=/home/vscode/.codex,type=bind"
   ],
   "containerEnv": {
     "SSH_AUTH_SOCK": "/ssh-agent",
+    "CLAUDE_CONFIG_DIR": "/home/vscode/.claude",
     "SITE_DATA_PATH": "/host-data/site-data.json"
   },
   "forwardPorts": [
