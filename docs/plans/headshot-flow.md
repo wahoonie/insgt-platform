@@ -134,7 +134,7 @@ Expectations below are reasoned from the rules before any code exists. A mismatc
 - The backfill of historical orders (decision 3).
 - `MarketingEventImport`, the second writer.
 - An event whose date is edited after its orders exist; the orders keep the original date.
-- `lib/order_headshot.rb:132` calls an undefined `errors`, so a missing contractor raises `NameError`; `:51` reuses soft-deleted orders through `find_by` without a status filter.
+- `lib/order_headshot.rb:132` calls an undefined `errors`, so a missing contractor raises `NameError`; `:51` reuses soft-deleted orders through `find_by` without a status filter. **Both fixed 2026-12-23** in insgt-api: `ccbabfa6` (missing contractor) and `c3fb295b` (deleted orders).
 - `AccountReport.headshot_event_report`, still parsing hosts from event names.
 - Pipedrive (slice 7).
 
