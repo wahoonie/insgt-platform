@@ -894,11 +894,11 @@ As M.3: the specs ran in the working tree with the real `.env` loaded. §G items
 
 ### M.12 Follow-ups recorded by S0-A.1
 
-None is done. They join M.6's table.
+The `username` row is fixed; the others are open. They join M.6's table.
 
 | Follow-up | What | Where |
 |---|---|---|
-| `username` is not type-checked | A missing or non-string `username` with a string password raises `NoMethodError` on `gsub`, whether or not the user exists. Pinned by a spec that a fix has to change. | `app/controllers/sessions_controller.rb:193` (insgt-api) |
+| `username` is not type-checked | A missing or non-string `username` with a string password raises `NoMethodError` on `gsub`, whether or not the user exists. Pinned by a spec that a fix has to change. **Fixed 2026-12-23** in insgt-api, `e1b7ee41`: a `username` that is not a string gets the same 422 as any refused sign-in, before the lookup, and the spec now asserts that. | `app/controllers/sessions_controller.rb:193` (insgt-api) |
 | A digit in the only email, no active phone | Such a user cannot sign in by password: the digit selects the phone branch, which needs an active phone row. | `app/controllers/sessions_controller.rb:81–91` |
 | Response time tells no-user from wrong-password | BCrypt runs only when a user was found. True before and after. | `app/controllers/sessions_controller.rb:95` |
 | Cypress keeps the master value in its command log | insgt-ops types it without `log: false` at `cypress/e2e/sign-in-email.cy.ts:44`, `marketing-sources/marketing-sources-list.cy.ts:12`, `sales-person.cy.ts:16` and `cypress/support/commands.ts:127`. The value comes from the environment (`cypress.config.ts:10`, `:101`), never a committed literal. Video and screenshots are off, nothing is recorded to Cypress Cloud, there is no CI, and no artifact directory is tracked. Whether insgt-app and insgt-photographers type the same value was not established. The facts are in the slice plan §10. | insgt-ops `cypress/` |
